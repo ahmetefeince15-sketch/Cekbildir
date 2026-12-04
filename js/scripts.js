@@ -6,6 +6,25 @@
 //
 // Scripts
 //
+// Firebase SDK importları (CDN üzerinden)
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+// Kendi Firebase konsolundan aldığın bilgileri buraya yapıştır:
+const firebaseConfig = {
+  apiKey: "BURAYA_API_KEY_GELECEK",
+  authDomain: "BURAYA_AUTH_DOMAIN_GELECEK",
+  projectId: "BURAYA_PROJECT_ID_GELECEK",
+  storageBucket: "BURAYA_STORAGE_BUCKET_GELECEK",
+  messagingSenderId: "BURAYA_MESSAGING_SENDER_ID_GELECEK",
+  appId: "BURAYA_APP_ID_GELECEK"
+};
+
+// Firebase'i başlat
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+console.log("Firebase başarıyla bağlandı!");
 
 window.addEventListener('DOMContentLoaded', event => {
 
