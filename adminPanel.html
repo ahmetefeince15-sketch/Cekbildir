@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ÇekBildir - Admin Paneli</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-light">
+
+<nav class="navbar navbar-dark bg-dark px-4">
+    <span class="navbar-brand fw-bold">ÇekBildir Admin</span>
+    <div class="d-flex align-items-center gap-2">
+        <span id="aktif-admin-mail" class="text-white-50 small me-2"></span>
+        <a href="girisYapildi.html" class="btn btn-sm btn-outline-light">Haritaya Geç</a>
+        <button id="cikis-btn" class="btn btn-sm btn-danger">Çıkış</button>
+    </div>
+</nav>
+
+<div class="container py-4" style="max-width: 800px;">
+    <!-- Yeni Admin / Arkadaş Ekleme Kartı -->
+    <div class="card shadow-sm border-0 mb-4">
+        <div class="card-header bg-white fw-bold">Yeni Admin / Arkadaş Ekle</div>
+        <div class="card-body">
+            <div class="row g-2">
+                <div class="col-md-5">
+                    <input type="email" id="yeni-admin-email" class="form-control" placeholder="Arkadaşının E-postası">
+                </div>
+                <div class="col-md-4">
+                    <input type="password" id="yeni-admin-sifre" class="form-control" placeholder="Şifre (En az 6 karakter)">
+                </div>
+                <div class="col-md-3">
+                    <button id="admin-ekle-btn" class="btn btn-success w-100 fw-semibold">Admin Ekle</button>
+                </div>
+            </div>
+            <div id="panel-mesaj" class="small mt-2 d-none"></div>
+        </div>
+    </div>
+
+    <!-- Mevcut Adminler Listesi -->
+    <div class="card shadow-sm border-0">
+        <div class="card-header bg-white fw-bold">Yetkili Admin Listesi</div>
+        <ul id="admin-listesi" class="list-group list-group-flush">
+            <li class="list-group-item text-muted small">Yükleniyor...</li>
+        </ul>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getAuth, onAuthStateChanged, signOut, createUserWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+    import { getFirestore, collection, doc, getDoc, setDoc, deleteDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    // BURAYA KENDİ FIREBASE PROJE BİLGİLERİNİ YAPIŞTIR
+    const firebaseConfig = {
+        apiKey: "BURAYA_API_KEY",
+        authDomain: "PROJE_ADI.firebaseapp.com",
+        projectId: "PROJE_ADI",
+        storageBucket: "PROJE_ADI.appspot.com",
+        messagingSenderId: "SENDER_ID",
+        appId: "APP_ID"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    // Senin oturumun kapanmadan arkadaşlarını ekleyebilmen için ikincil bağlantı
+    const ikincilApp = initializeApp(firebaseConfig, "IkincilApp");
+    const ikincilAuth = getAuth(ikincilApp);
+
+    const mesajKutusu = document.getElementById("panel-mesaj");
+    let mevcutAdminMail = "";
+
+    function mesajGoster(metin, basariliMi) {
+        mesajKutusu.textContent = metin;
+        mesajKutusu.className = `small mt-2 alert py-2 ${basariliMi ? "alert-success" : "alert-danger"}`;
+    }
+
+    // 1. Güvenlik Kontrolü: Sadece admins listesindeki hesaplar girebilir
+    onAuthStateChanged(auth, async (user) => {
+        if (!user || !user.email) {
+            window.location.href = "index.html";
+            return;
+        }
+        mevcutAdminMail = user.email.toLowerCase();
+        const adminSnap = await getDoc(doc(db, "admins", mevcutAdminMail));
+
+        if (!adminSnap.exists()) {
+            alert("Bu sayfaya erişim yetkiniz yok!");
+            window.location.href = "girisYapildi.html";
+            return;
+        }
+
+        document.getElementById("aktif-admin-mail").textContent = mevcutAdminMail;
+        adminleriListele();
+    });
+
+    // 2. Arkadaşını Admin Olarak Ekleme
+    document.getElementById("admin-ekle-btn").addEventListener("click", async () => {
+        const email = document.getElementById("yeni-admin-email").value.trim().toLowerCase();
+        const sifre = document.getElementById("yeni-admin-sifre").value.trim();
+
+        if (!email || !sifre) {
+            mesajGoster("Lütfen e-posta ve şifre alanlarını doldurun.", false);
+            return;
+        }
+        if (sifre.length < 6) {
+            mesajGoster("Şifre en az 6 karakter olmalıdır.", false);
+            return;
+        }
+
+        try {
+            await createUserWithEmailAndPassword(ikincilAuth, email, sifre);
+            await signOut(ikincilAuth);
+
+            await setDoc(doc(db, "admins", email), {
+                role: "admin",
+                ekleyen: mevcutAdminMail,
+                tarih: new Date().toISOString()
+            });
+
+            document.getElementById("yeni-admin-email").value = "";
+            document.getElementById("yeni-admin-sifre").value = "";
+            mesajGoster(`${email} başarıyla admin olarak eklendi!`, true);
+        } catch (error) {
+            if (error.code === "auth/email-already-in-use") {
+                await setDoc(doc(db, "admins", email), {
+                    role: "admin",
+                    ekleyen: mevcutAdminMail,
+                    tarih: new Date().toISOString()
+                });
+                mesajGoster(`${email} zaten kayıtlıydı, admin yetkisi tanımlandı!`, true);
+            } else {
+                mesajGoster("Hata: " + error.message, false);
+            }
+        }
+    });
+
+    // 3. Adminleri Canlı Listeleme, Şifre Sıfırlama ve Yetki Kaldırma
+    function adminleriListele() {
+        const listeEl = document.getElementById("admin-listesi");
+        onSnapshot(collection(db, "admins"), (snapshot) => {
+            listeEl.innerHTML = "";
+            snapshot.forEach((docSnap) => {
+                const mail = docSnap.id;
+                const li = document.createElement("li");
+                li.className = "list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2";
+                li.innerHTML = `
+                    <div>
+                        <span class="fw-semibold">${mail}</span>
+                        ${mail === mevcutAdminMail ? '<span class="badge bg-primary ms-2">Sen</span>' : ''}
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-outline-warning sifre-sifirla-btn" data-mail="${mail}">Şifre Sıfırla</button>
+                        ${mail !== mevcutAdminMail ? `<button class="btn btn-sm btn-outline-danger yetki-sil-btn" data-mail="${mail}">Yetkiyi Kaldır</button>` : ''}
+                    </div>
+                `;
+                listeEl.appendChild(li);
+            });
+
+            document.querySelectorAll(".sifre-sifirla-btn").forEach(btn => {
+                btn.addEventListener("click", async () => {
+                    const hedefMail = btn.dataset.mail;
+                    await sendPasswordResetEmail(auth, hedefMail);
+                    mesajGoster(`${hedefMail} adresine şifre yenileme bağlantısı gönderildi.`, true);
+                });
+            });
+
+            document.querySelectorAll(".yetki-sil-btn").forEach(btn => {
+                btn.addEventListener("click", async () => {
+                    const hedefMail = btn.dataset.mail;
+                    if (confirm(`${hedefMail} kullanıcısının admin yetkisini kaldırmak istiyor musun?`)) {
+                        await deleteDoc(doc(db, "admins", hedefMail));
+                        mesajGoster(`${hedefMail} admin listesinden çıkarıldı.`, true);
+                    }
+                });
+            });
+        });
+    }
+
+    document.getElementById("cikis-btn").addEventListener("click", async () => {
+        await signOut(auth);
+        window.location.href = "index.html";
+    });
+</script>
+</body>
+</html>
