@@ -13,14 +13,12 @@ import { getFirestore, collection, addDoc, getDocs } from "https://www.gstatic.c
 
 // Kendi Firebase konsolundan aldığın bilgiler:
 const firebaseConfig = {
-    apiKey: "AIzaSyCNdL7SZ7WSVWyvku_VRaKvuxKRsJGXHSk",
-    authDomain: "cekbildir.firebaseapp.com",
-    databaseURL: "https://cekbildir-default-rtdb.europe-west1.firebasedatabase.app",
-    projectId: "cekbildir",
-    storageBucket: "cekbildir.firebasestorage.app",
-    messagingSenderId: "752799633825",
-    appId: "1:752799633825:web:577a883bd1a3db90d37be0",
-    measurementId: "G-B9SP05P8EK"
+     apiKey: "AIzaSyCNdL7SZ7WSVWyvku_VRaKvuxKRsJGXHSk",
+     authDomain: "cekbildir.firebaseapp.com",
+     projectId: "cekbildir",
+     storageBucket: "cekbildir.firebasestorage.app",
+     messagingSenderId: "752799633825",
+     appId: "1:752799633825:web:18a43f249381589ad37be0",
 };
 
 // Firebase'i başlat
