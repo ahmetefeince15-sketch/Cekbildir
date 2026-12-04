@@ -21,6 +21,21 @@ const firebaseConfig = {
     appId: "1:752799633825:web:577a883bd1a3db90d37be0",
     measurementId: "G-B9SP05P8EK"
 };
+// Örnek: Kullanıcının bildirdiği sorunu ve konumunu Firestore'a kaydetme fonksiyonu
+async function sorunBildirKaydet(aciklama, enlem, boylam) {
+    try {
+        const docRef = await addDoc(collection(db, "sorunlar"), {
+            aciklama: aciklama,
+            latitude: enlem,
+            longitude: boylam,
+            tarih: new Date()
+        });
+        console.log("Sorun başarıyla kaydedildi, ID: ", docRef.id);
+        alert("Sorununuz başarıyla bildirildi!");
+    } catch (e) {
+        console.error("Kayıt sırasında hata oluştu: ", e);
+    }
+}
 
 // Firebase'i başlat
 const app = initializeApp(firebaseConfig);
