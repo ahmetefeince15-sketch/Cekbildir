@@ -126,6 +126,29 @@
         <!-- Leaflet Harita JS -->
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
         
+        <!-- Firebase Firestore Entegrasyonu -->
+        <script type="module">
+            import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+            import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+            // Firebase konsolundan (console.firebase.google.com) alacağınız bilgileri buraya yazın
+            const firebaseConfig = {
+                apiKey: "BURAYA_API_KEY",
+                authDomain: "PROJE_ADI.firebaseapp.com",
+                projectId: "PROJE_ADI",
+                storageBucket: "PROJE_ADI.appspot.com",
+                messagingSenderId: "SENDER_ID",
+                appId: "APP_ID"
+            };
+
+            const app = initializeApp(firebaseConfig);
+            const db = getFirestore(app);
+
+            // script.js dosyasının veritabanına erişebilmesi için global nesneye aktarıyoruz
+            window.db = db;
+            window.firebaseFirestore = { collection, addDoc, getDocs, deleteDoc, doc };
+        </script>
+
         <!-- Özel Harita JS Dosyan -->
         <script src="script.js"></script>
     </body>
