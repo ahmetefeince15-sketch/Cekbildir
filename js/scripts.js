@@ -1,11 +1,3 @@
-Kodun içindeki haritanın ve sayfanın çalışmasını engelleyen temel hatalar şunlardı:
-
-1. **Tanımlanmamış Fonksiyon ve Kapsam Hataları:** Kodun ortasına kopuk bir şekilde eklenen `bildirimleriYukle` fonksiyonu ve `if (window.db ...)` bloğu, var olmayan `haritayaPinEkle` fonksiyonunu çağırıyor ve `sorunGonderBtn` içinde tanımlı değişkenlere dışarıdan erişmeye çalışarak script'in hata verip durmasına (çökmesine) neden oluyordu.
-2. **Firebase Bağlantı Çakışması:** Modül olarak içe aktarılan `db` değişkeni yerine `window.db` kontrolü yapılıyor ve global tanımlar karıştırılıyordu.
-
-Bu hatalı/kopuk kısımlar temizlendi ve haritanın sorunsuz yüklenmesini sağlayacak düzeltilmiş `scripts.js` kodunun tamamı aşağıdadır:
-
-```javascript
 /*!
 - Start Bootstrap - Grayscale v7.0.6 (https://startbootstrap.com/theme/grayscale)
 - Copyright 2013-2023 Start Bootstrap
