@@ -129,9 +129,9 @@
         <!-- Firebase Firestore Entegrasyonu -->
         <script type="module">
             import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-            import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+            import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-            // Firebase konsolundan (console.firebase.google.com) alacağınız bilgileri buraya yazın
+            // Firebase konsolundan (console.firebase.google.com) alacağınız gerçek bilgileri buraya yazın
             const firebaseConfig = {
                 apiKey: "BURAYA_API_KEY",
                 authDomain: "PROJE_ADI.firebaseapp.com",
@@ -146,10 +146,10 @@
 
             // script.js dosyasının veritabanına erişebilmesi için global nesneye aktarıyoruz
             window.db = db;
-            window.firebaseFirestore = { collection, addDoc, getDocs, deleteDoc, doc };
+            window.firebaseFirestore = { collection, addDoc, getDocs, deleteDoc, doc, onSnapshot };
         </script>
 
-        <!-- Özel Harita JS Dosyan -->
-        <script src="script.js"></script>
+        <!-- Özel Harita JS Dosyan (Artık modül olarak sırayla yüklenecek) -->
+        <script type="module" src="script.js"></script>
     </body>
 </html>
