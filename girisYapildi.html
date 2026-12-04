@@ -119,11 +119,10 @@
             </span>
         </div>
 
-        <!-- Bootstrap ve Tema JS -->
+        <!-- Bootstrap JS -->
         <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/js/bootstrap.bundle.min.js"></script>
-        <script src="js/scripts.js"></script>
         
-        <!-- Leaflet Harita JS -->
+        <!-- Leaflet Harita JS (ÖNCE YÜKLENMELİ) -->
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
         
         <!-- Firebase Firestore Entegrasyonu -->
@@ -131,25 +130,23 @@
             import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
             import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-            // Firebase konsolundan (console.firebase.google.com) alacağınız gerçek bilgileri buraya yazın
             const firebaseConfig = {
-                apiKey: "BURAYA_API_KEY",
-                authDomain: "PROJE_ADI.firebaseapp.com",
-                projectId: "PROJE_ADI",
-                storageBucket: "PROJE_ADI.appspot.com",
-                messagingSenderId: "SENDER_ID",
-                appId: "APP_ID"
+                apiKey: "AIzaSyCNdL7SZ7WSVWyvku_VRaKvuxKRsJGXHSk",
+                authDomain: "cekbildir.firebaseapp.com",
+                projectId: "cekbildir",
+                storageBucket: "cekbildir.firebasestorage.app",
+                messagingSenderId: "752799633825",
+                appId: "1:752799633825:web:577a883bd1a3db90d37be0"
             };
 
             const app = initializeApp(firebaseConfig);
             const db = getFirestore(app);
 
-            // script.js dosyasının veritabanına erişebilmesi için global nesneye aktarıyoruz
             window.db = db;
             window.firebaseFirestore = { collection, addDoc, getDocs, deleteDoc, doc, onSnapshot };
         </script>
 
-        <!-- Özel Harita JS Dosyan (Artık modül olarak sırayla yüklenecek) -->
-        <script type="module" src="script.js"></script>
+        <!-- Özel Harita ve Proje JS Dosyan (Doğru yol ve Leaflet'ten sonra) -->
+        <script type="module" src="js/scripts.js"></script>
     </body>
 </html>
