@@ -914,6 +914,63 @@ document.addEventListener("DOMContentLoaded", function () {
             if (durumEtiketi) durumEtiketi.innerText = "Konum aranırken bir bağlantı hatası oluştu.";
         }
     }
+    // Sayfa açıldığında veritabanındaki tüm bildirimleri yükle
+async function bildirimleriYukle() {
+    if (!window.db || !window.firebaseFirestore) return;
+    try {
+        const { collection, getDocs } = window.firebaseFirestore;
+        const querySnapshot = await getDocs(collection(window.db, "bildirimler"));
+        querySnapshot.forEach((docSnap) => {
+            const data = docSnap.data();
+            haritayaPinEkle(docSnap.id, data.lat, data.lng, data.aciklama, data.fotograf, data.denizBildirimiMi);
+        });
+    } catch (hata) {
+        console.error("Bildirimler yüklenirken hata oluştu:", hata);
+    }
+}
+    if (window.db && window.firebaseFirestore) {
+    try {
+        const { collection, addDoc } = window.firebaseFirestore;
+        const docRef = await addDoc(collection(window.db, "bildirimler"), {
+            lat: aktifTiklananLatLng.lat,
+            lng: aktifTiklananLatLng.lng,
+            aciklama: aciklama,
+            fotograf: secilenFotoDataUrl || "",
+            denizBildirimiMi: denizBildirimiMi,
+            tarih: new Date().toISOString()
+        });
+
+        haritayaPinEkle(docRef.id, aktifTiklananLatLng.lat, aktifTiklananLatLng.lng, aciklama, secilenFotoDataUrl, denizBildirimiMi);
+
+        const durumEtiketi = document.getElementById("secilen-konum");
+        if (durumEtiketi) {
+            durumEtiketi.innerText = `${etiketBasligi} başarıyla gönderildi ve kaydedildi!`;
+        }
+        paneliKapat();
+    } catch (error) {
+        console.error("Firebase kayıt hatası:", error);
+        alert("Bildirim gönderilirken bir hata oluştu.");
+    }
+} else {
+    alert("Veritabanı bağlantısı kurulamadı. Lütfen index.html içindeki Firebase ayarlarını kontrol edin.");
+}
+    async function bildirimiSil(bildirimId, pinElement) {
+    if (window.db && window.firebaseFirestore) {
+        try {
+            const { doc, deleteDoc } = window.firebaseFirestore;
+            await deleteDoc(doc(window.db, "bildirimler", bildirimId));
+            map.closePopup();
+            bildirimKatmani.removeLayer(pinElement);
+            const durumEtiketi = document.getElementById("secilen-konum");
+            if (durumEtiketi) durumEtiketi.innerText = "Sorun bildirimi silindi.";
+        } catch (err) {
+            console.error("Silme hatası:", err);
+        }
+    }
+}
+
+// Harita yüklendikten sonra çağırın
+setTimeout(bildirimleriYukle, 1000);
 
     // Sayfa ilk açıldığında otomatik olarak kullanıcının konumunu iste
     mevcutKonumaGit();
