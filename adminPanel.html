@@ -136,6 +136,7 @@
             const token = auth.currentUser ? await auth.currentUser.getIdToken() : "";
             const options = {
                 method,
+                cache: "no-store",
                 headers: {
                     "Content-Type": "application/json",
                     ...(token ? { "Authorization": `Bearer ${token}` } : {})
@@ -168,7 +169,7 @@
                 return;
             }
 
-            const girisMail = user.email.toLowerCase();
+            const girisMail = user.email.trim().toLowerCase();
             const docUrl = `${FIRESTORE_URL}/${encodeURIComponent(girisMail)}`;
 
             try {
@@ -302,48 +303,4 @@
                     const mail = decodeURIComponent(docItem.name.split("/").pop());
                     const li = document.createElement("li");
                     li.className = "list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-3";
-                    li.innerHTML = `
-                        <div>
-                            <span class="fw-semibold">${mail}</span>
-                            ${mail === ANA_ADMIN_MAIL ? '<span class="badge bg-warning text-dark ms-2">Kurucu Admin</span>' : ''}
-                            ${mail === mevcutAdminMail && mail !== ANA_ADMIN_MAIL ? '<span class="badge bg-primary ms-2">Sen</span>' : ''}
-                        </div>
-                        <div class="d-flex gap-2">
-                            <button class="btn btn-sm btn-outline-secondary sifre-sifirla-btn" data-mail="${mail}">Şifre Sıfırla</button>
-                            ${mail !== ANA_ADMIN_MAIL && mail !== mevcutAdminMail ? `<button class="btn btn-sm btn-outline-danger yetki-sil-btn" data-mail="${mail}">Yetkiyi Kaldır</button>` : ''}
-                        </div>
-                    `;
-                    listeEl.appendChild(li);
-                });
-
-                document.querySelectorAll(".sifre-sifirla-btn").forEach(btn => {
-                    btn.addEventListener("click", async () => {
-                        const hedefMail = btn.dataset.mail;
-                        await sendPasswordResetEmail(auth, hedefMail);
-                        panelMesajGoster(`${hedefMail} adresine şifre sıfırlama maili gönderildi.`, true);
-                    });
-                });
-
-                document.querySelectorAll(".yetki-sil-btn").forEach(btn => {
-                    btn.addEventListener("click", async () => {
-                        const hedefMail = btn.dataset.mail;
-                        if (confirm(`${hedefMail} kullanıcısının admin yetkisini kaldırmak istiyor musun?`)) {
-                            await dbIstek(`${FIRESTORE_URL}/${encodeURIComponent(hedefMail)}`, "DELETE");
-                            panelMesajGoster(`${hedefMail} admin listesinden çıkarıldı.`, true);
-                            await adminleriListele();
-                        }
-                    });
-                });
-            } catch (err) {
-                listeEl.innerHTML = `<li class="list-group-item text-danger small">Liste yüklenemedi: ${err.message}</li>`;
-            }
-        }
-
-        document.getElementById("liste-yenile-btn").addEventListener("click", adminleriListele);
-
-        document.getElementById("cikis-btn").addEventListener("click", async () => {
-            await signOut(auth);
-        });
-    </script>
-</body>
-</html>
+                    li.inner
