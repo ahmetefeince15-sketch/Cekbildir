@@ -7,7 +7,7 @@
 // Scripts
 //
 
-// Firebase SDK importları (CDN üzerinden - Long Polling desteğiyle güncellendi)
+// Firebase SDK importları (CDN üzerinden)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { initializeFirestore, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
@@ -24,10 +24,10 @@ const firebaseConfig = {
 // Firebase'i başlat
 const app = initializeApp(firebaseConfig);
 
-// AĞ BAĞLANTI HATASI ÇÖZÜMÜ: WebChannel engellerini aşmak için Long Polling aktif edildi
+// KESİN ÇÖZÜM: Long Polling aktif edildi ve veritabanı adı açıkça "(default)" olarak belirtildi
 const db = initializeFirestore(app, {
     experimentalForceLongPolling: true
-});
+}, "(default)");
 
 console.log("Firebase başarıyla bağlandı!");
 
