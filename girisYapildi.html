@@ -3,22 +3,19 @@
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
-        <meta name="description" content="" />
-        <meta name="author" content="" />
+        <meta name="description" content="ÇekBildir - Elazığ Sorun Bildirim ve Harita Platformu" />
+        <meta name="author" content="Ahmet Efe İnce" />
         <title>ÇekBildir</title>
         <link rel="icon" type="image/x-icon" href="assets/favicon.ico" />
         <script src="https://use.fontawesome.com/releases/v6.3.0/js/all.js" crossorigin="anonymous"></script>
         <link href="https://fonts.googleapis.com/css?family=Varela+Round" rel="stylesheet" />
         <link href="https://fonts.googleapis.com/css?family=Nunito:200,200i,300,300i,400,400i,600,600i,700,700i,800,800i,900,900i" rel="stylesheet" />
         
-        <!-- Mevcut tema CSS dosyası -->
+        <!-- Tema CSS dosyası -->
         <link href="css/styles.css" rel="stylesheet" />
         
         <!-- Leaflet Harita CSS -->
         <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
-        
-        <!-- Özel CSS dosyan -->
-        <link href="style.css" rel="stylesheet" />
     </head>
     <body id="page-top">
         <!-- Üst Menü -->
@@ -66,15 +63,15 @@
                 <!-- Deniz / Su Alanı Uyarısı ve Seçeneği -->
                 <div id="deniz-uyari-kutusu" class="alert alert-warning py-2 px-3 small d-none mb-3" role="alert">
                     <div class="fw-semibold mb-1">
-                        <i class="fas fa-water me-1"></i>Deniz / Su Alanı Algılandı
+                        <i class="fas fa-water me-1"></i>Su Alanı / Baraj Algılandı
                     </div>
                     <div class="mb-2" style="line-height: 1.35;">
-                        Seçilen nokta deniz veya su alanında görünüyor. İsterseniz bunu <strong>Deniz / Kıyı Bildirimi</strong> olarak gönderebilir veya kara üzerinden başka bir nokta seçebilirsiniz.
+                        Seçilen nokta su veya baraj alanında görünüyor. İsterseniz bunu <strong>Su / Kıyı Bildirimi</strong> olarak gönderebilir veya kara üzerinden başka bir nokta seçebilirsiniz.
                     </div>
                     <div class="form-check mb-0">
                         <input class="form-check-input" type="checkbox" id="deniz-bildirimi-onay">
                         <label class="form-check-label fw-semibold" for="deniz-bildirimi-onay">
-                            Deniz / Kıyı Bildirimi olarak gönder
+                            Su / Kıyı Bildirimi olarak gönder
                         </label>
                     </div>
                 </div>
@@ -125,7 +122,7 @@
         <!-- Leaflet Harita JS -->
         <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
         
-        <!-- Özel Harita ve Proje JS Dosyan (Firebase burada tek bir merkezden çalışır) -->
+        <!-- Özel Harita ve Proje JS Dosyan (Firebase bağlantısı ve harita mantığı burada yönetilir) -->
         <script type="module" src="js/scripts.js"></script>
     </body>
 </html>
