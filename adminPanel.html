@@ -147,4 +147,205 @@
                     ...(body ? { body: JSON.stringify(body) } : {})
                 });
                 return res.ok ? await res.json() : null;
+            } catch (e) {
+                return null;
+            } finally {
+                clearTimeout(t);
             }
+        }
+
+        function paneliGoster(mail) {
+            aktifMail = mail;
+            adminler.add(mail);
+            listeKaydet();
+            document.getElementById("aktif-admin-mail").textContent = mail;
+            loginHata.classList.add("d-none");
+            loginEkrani.classList.add("d-none");
+            panelEkrani.classList.remove("d-none");
+            listeyiBas();
+            dbIstek(FIRESTORE_URL).then(data => {
+                if (data && data.documents) {
+                    data.documents.forEach(d => adminler.add(decodeURIComponent(d.name.split("/").pop()).toLowerCase()));
+                    listeKaydet();
+                    listeyiBas();
+                }
+            });
+        }
+
+        async function yetkiliMi(user) {
+            const mail = user.email.trim().toLowerCase();
+            if (mail === KURUCU || user.displayName === ADMIN_TAG || adminler.has(mail)) return true;
+            const kayit = await dbIstek(FIRESTORE_URL + "/" + encodeURIComponent(mail));
+            if (kayit) {
+                updateProfile(user, { displayName: ADMIN_TAG }).catch(() => {});
+                return true;
+            }
+            return false;
+        }
+
+        async function girisYap() {
+            loginHata.classList.add("d-none");
+            const email = document.getElementById("admin-email").value.trim().toLowerCase();
+            const sifre = document.getElementById("admin-sifre").value.trim();
+
+            if (!email || !sifre) {
+                hataYaz("E-posta ve şifre alanlarını doldurun.");
+                return;
+            }
+
+            girisBtn.disabled = true;
+            girisBtn.textContent = "Giriş yapılıyor...";
+
+            try {
+                const sonuc = await signInWithEmailAndPassword(auth, email, sifre);
+                const izin = await yetkiliMi(sonuc.user);
+                if (izin) {
+                    paneliGoster(email);
+                } else {
+                    await signOut(auth);
+                    hataYaz("Bu e-posta adresinin admin yetkisi yok.");
+                }
+            } catch (err) {
+                if (err.code === "auth/invalid-credential" || err.code === "auth/wrong-password" || err.code === "auth/user-not-found") {
+                    hataYaz("E-posta adresi veya şifre hatalı.");
+                } else if (err.code === "auth/invalid-email") {
+                    hataYaz("Geçerli bir e-posta adresi girin.");
+                } else {
+                    hataYaz("Hata: " + err.message);
+                }
+            } finally {
+                girisBtn.disabled = false;
+                girisBtn.textContent = "Panele Giriş Yap";
+            }
+        }
+
+        girisBtn.addEventListener("click", girisYap);
+        document.getElementById("admin-sifre").addEventListener("keydown", e => {
+            if (e.key === "Enter") girisYap();
+        });
+
+        onAuthStateChanged(auth, async user => {
+            if (user && user.email && await yetkiliMi(user)) {
+                paneliGoster(user.email.trim().toLowerCase());
+            }
+        });
+
+        document.getElementById("admin-ekle-btn").addEventListener("click", async () => {
+            const email = document.getElementById("yeni-admin-email").value.trim().toLowerCase();
+            const sifre = document.getElementById("yeni-admin-sifre").value.trim();
+            const btn = document.getElementById("admin-ekle-btn");
+
+            if (!email || !sifre) {
+                mesajYaz("Lütfen e-posta ve şifre girin.", false);
+                return;
+            }
+            if (sifre.length < 6) {
+                mesajYaz("Şifre en az 6 karakter olmalıdır.", false);
+                return;
+            }
+
+            btn.disabled = true;
+            btn.textContent = "Ekleniyor...";
+
+            try {
+                let eskiHesap = false;
+                try {
+                    const yeni = await createUserWithEmailAndPassword(ikincilAuth, email, sifre);
+                    await updateProfile(yeni.user, { displayName: ADMIN_TAG });
+                    await signOut(ikincilAuth);
+                } catch (e) {
+                    if (e.code === "auth/email-already-in-use") {
+                        eskiHesap = true;
+                        try {
+                            const giris = await signInWithEmailAndPassword(ikincilAuth, email, sifre);
+                            await updateProfile(giris.user, { displayName: ADMIN_TAG });
+                            await signOut(ikincilAuth);
+                        } catch (pwErr) {}
+                    } else {
+                        throw e;
+                    }
+                }
+
+                adminler.add(email);
+                listeKaydet();
+                listeyiBas();
+
+                dbIstek(FIRESTORE_URL + "/" + encodeURIComponent(email), "PATCH", {
+                    fields: {
+                        role: { stringValue: "admin" },
+                        tarih: { stringValue: new Date().toISOString() }
+                    }
+                });
+
+                document.getElementById("yeni-admin-email").value = "";
+                document.getElementById("yeni-admin-sifre").value = "";
+                mesajYaz(
+                    eskiHesap
+                        ? email + " admin listesine eklendi (önceki şifresi geçerlidir; bilmiyorsanız 'Şifre Sıfırla'ya basın)."
+                        : email + " şifresiyle birlikte admin olarak eklendi!",
+                    true
+                );
+            } catch (err) {
+                mesajYaz("Hata: " + err.message, false);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = "Admin Ekle";
+            }
+        });
+
+        function listeyiBas() {
+            const ul = document.getElementById("admin-listesi");
+            ul.innerHTML = "";
+            adminler.forEach(mail => {
+                const li = document.createElement("li");
+                li.className = "list-group-item d-flex justify-content-between align-items-center py-3";
+                li.innerHTML = `
+                    <div>
+                        <span class="fw-semibold">${mail}</span>
+                        ${mail === KURUCU ? '<span class="badge bg-warning text-dark ms-2">Kurucu</span>' : ''}
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-secondary sifirla-btn" data-mail="${mail}">Şifre Sıfırla</button>
+                        ${mail !== KURUCU && mail !== aktifMail ? `<button type="button" class="btn btn-sm btn-outline-danger sil-btn" data-mail="${mail}">Kaldır</button>` : ''}
+                    </div>
+                `;
+                ul.appendChild(li);
+            });
+
+            ul.querySelectorAll(".sifirla-btn").forEach(b => {
+                b.onclick = async () => {
+                    await sendPasswordResetEmail(auth, b.dataset.mail);
+                    mesajYaz(b.dataset.mail + " adresine şifre sıfırlama maili gönderildi.", true);
+                };
+            });
+
+            ul.querySelectorAll(".sil-btn").forEach(b => {
+                b.onclick = async () => {
+                    const m = b.dataset.mail;
+                    adminler.delete(m);
+                    listeKaydet();
+                    listeyiBas();
+                    dbIstek(FIRESTORE_URL + "/" + encodeURIComponent(m), "DELETE");
+                    mesajYaz(m + " listeden çıkarıldı.", true);
+                };
+            });
+        }
+
+        document.getElementById("cikis-btn").addEventListener("click", async () => {
+            await signOut(auth);
+            panelEkrani.classList.add("d-none");
+            loginEkrani.classList.remove("d-none");
+        });
+    </script>
+
+    <script>
+        setTimeout(function () {
+            if (!window._kodYuklendi) {
+                var box = document.getElementById("login-hata");
+                box.textContent = "Sayfa kodu tam yüklenemedi. Dosyayı kaydederken üstte/altta eski satır kalmadığından emin olun.";
+                box.classList.remove("d-none");
+            }
+        }, 2500);
+    </script>
+</body>
+</html>
