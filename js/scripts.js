@@ -25,7 +25,7 @@ const firebaseConfig = {
 // Firebase'i başlat
 const app = initializeApp(firebaseConfig);
 
-// ENTERPRISE VERİTABANI BAĞLANTI ÇÖZÜMÜ: Long Polling aktif ve veritabanı ID'si açıkça belirtildi
+// HIZLI BAĞLANTI: Long Polling aktif ve veritabanı ID'si belirtildi
 const db = initializeFirestore(app, {
     experimentalForceLongPolling: true
 }, "default");
@@ -513,7 +513,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    // Sorun Gönderme Butonu ve Firebase Kaydı
+    // Sorun Gönderme Butonu ve Firebase Kaydı (Hızlandırıldı)
     if (sorunGonderBtn) {
         sorunGonderBtn.addEventListener("click", async function () {
             const aciklama = yaziInput ? yaziInput.value.trim() : "";
@@ -544,6 +544,14 @@ document.addEventListener("DOMContentLoaded", function () {
             const bildirimId = `bildirim_${++bildirimSayaci}`;
 
             try {
+                // Paneli hemen kapat ki kullanıcı bekletildiğini hissetmesin (hız hissi artar)
+                paneliKapat();
+
+                const durumEtiketi = document.getElementById("secilen-konum");
+                if (durumEtiketi) {
+                    durumEtiketi.innerText = `${etiketBasligi} kaydediliyor...`;
+                }
+
                 // Firebase Firestore'a kaydet
                 const docRef = await addDoc(collection(db, "bildirimler"), {
                     lat: aktifTiklananLatLng.lat,
@@ -554,13 +562,12 @@ document.addEventListener("DOMContentLoaded", function () {
                     tarih: new Date().toISOString()
                 });
 
+                // Haritaya pini anında ekle
                 haritayaPinEkle(docRef.id, aktifTiklananLatLng.lat, aktifTiklananLatLng.lng, aciklama, secilenFotoDataUrl, denizBildirimiMi);
 
-                const durumEtiketi = document.getElementById("secilen-konum");
                 if (durumEtiketi) {
                     durumEtiketi.innerText = `${etiketBasligi} başarıyla gönderildi ve kaydedildi!`;
                 }
-                paneliKapat();
             } catch (error) {
                 console.error("Firebase kayıt hatası:", error);
                 alert("Bildirim kaydedilirken bir hata oluştu.");
@@ -673,26 +680,29 @@ document.addEventListener("DOMContentLoaded", function () {
             const btn = document.createElement("button");
             btn.type = "button";
             btn.className = "btn btn-sm btn-outline-secondary me-1 mb-1";
-            btn.textContent = bilgi.ad.replace("Elazığ ", "");
+            btn.textContent = bilgi.ad.replace("Elazığ ", "", "");
             btn.addEventListener("click", () => ilceyeGit(anahtar));
             ilceButonKapsayici.appendChild(btn);
         });
     }
 
-    // Veritabanındaki eski bildirimleri yükle
+    // Veritabanındaki eski bildirimleri anında yükle (Gecikme kaldırıldı)
     async function bildirimleriYukle() {
         try {
             const querySnapshot = await getDocs(collection(db, "bildirimler"));
             querySnapshot.forEach((docSnap) => {
                 const data = docSnap.data();
-                haritayaPinEkle(docSnap.id, data.lat, data.lng, data.aciklama, data.fotograf, data.denizBildirimiMi);
+                if (data.lat && data.lng) {
+                    haritayaPinEkle(docSnap.id, data.lat, data.lng, data.aciklama, data.fotograf, data.denizBildirimiMi);
+                }
             });
         } catch (hata) {
             console.error("Bildirimler yüklenirken hata:", hata);
         }
     }
 
-    setTimeout(bildirimleriYukle, 1000);
+    // Sayfa açılır açılmaz beklemeden hemen yükle
+    bildirimleriYukle();
     mevcutKonumaGit();
 
     const mevcutKonumBtn = document.getElementById("mevcut-konum-btn");
