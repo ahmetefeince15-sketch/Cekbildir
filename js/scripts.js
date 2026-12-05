@@ -7,9 +7,9 @@
 // Scripts
 //
 
-// Firebase SDK importları (CDN üzerinden)
+// Firebase SDK importları (CDN üzerinden - Gerçek zamanlı dinleme için onSnapshot eklendi)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { initializeFirestore, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { initializeFirestore, collection, addDoc, onSnapshot, query, limit } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCNdL7SZ7WSVWyvku_VRaKvuxKRsJGXHSk",
@@ -373,6 +373,42 @@ document.addEventListener("DOMContentLoaded", function () {
         return { gecerli: true, sebep: "" };
     }
 
+    // --- OTOMATİK FOTOĞRAF SIKIŞTIRMA FONKSİYONU ---
+    function resmiSikistir(dosya, callback) {
+        const reader = new FileReader();
+        reader.onload = function (olay) {
+            const img = new Image();
+            img.onload = function () {
+                const canvas = document.createElement("canvas");
+                const ctx = canvas.getContext("2d");
+                let genislik = img.width;
+                let yukseklik = img.height;
+                const maxBoyut = 800; // Maksimum 800px çözünürlük
+
+                if (genislik > yukseklik) {
+                    if (genislik > maxBoyut) {
+                        yukseklik *= maxBoyut / genislik;
+                        genislik = maxBoyut;
+                    }
+                } else {
+                    if (yukseklik > maxBoyut) {
+                        genislik *= maxBoyut / yukseklik;
+                        yukseklik = maxBoyut;
+                    }
+                }
+
+                canvas.width = genislik;
+                canvas.height = yukseklik;
+                ctx.drawImage(img, 0, 0, genislik, yukseklik);
+
+                const sıkıstırılmısDataUrl = canvas.toDataURL("image/jpeg", 0.7);
+                callback(sıkıstırılmısDataUrl);
+            };
+            img.src = olay.target.result;
+        };
+        reader.readAsDataURL(dosya);
+    }
+
     // --- PANEL VE BİLDİRİM İŞLEMLERİ ---
     const sorunPanel = document.getElementById("sorun-bildir-panel");
     const sorunKapatBtn = document.getElementById("sorun-kapat-btn");
@@ -494,13 +530,11 @@ document.addEventListener("DOMContentLoaded", function () {
         fotografInput.addEventListener("change", function () {
             const dosya = this.files && this.files[0];
             if (!dosya) return;
-            const reader = new FileReader();
-            reader.onload = function (olay) {
-                secilenFotoDataUrl = olay.target.result;
+            resmiSikistir(dosya, function (sıkıstırılmısUrl) {
+                secilenFotoDataUrl = sıkıstırılmısUrl;
                 if (onizlemeImg) onizlemeImg.src = secilenFotoDataUrl;
                 if (onizlemeKutusu) onizlemeKutusu.classList.remove("d-none");
-            };
-            reader.readAsDataURL(dosya);
+            });
         });
     }
 
@@ -513,7 +547,7 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    // Sorun Gönderme Butonu ve Firebase Kaydı (Eski haline döndürüldü)
+    // Sorun Gönderme Butonu ve Firebase Kaydı
     if (sorunGonderBtn) {
         sorunGonderBtn.addEventListener("click", async function () {
             const aciklama = yaziInput ? yaziInput.value.trim() : "";
@@ -541,10 +575,9 @@ document.addEventListener("DOMContentLoaded", function () {
 
             const denizBildirimiMi = denizAlanindaMi && denizOnayiVarMi;
             const etiketBasligi = denizBildirimiMi ? "Su / Kıyı Bildirimi" : "Sorun Bildirimi";
-            const bildirimId = `bildirim_${++bildirimSayaci}`;
 
             try {
-                // Firebase Firestore'a kaydet
+                // Firebase Firestore'a kaydet (onSnapshot sayesinde ekranda otomatik görünecek)
                 const docRef = await addDoc(collection(db, "bildirimler"), {
                     lat: aktifTiklananLatLng.lat,
                     lng: aktifTiklananLatLng.lng,
@@ -553,8 +586,6 @@ document.addEventListener("DOMContentLoaded", function () {
                     denizBildirimiMi: denizBildirimiMi,
                     tarih: new Date().toISOString()
                 });
-
-                haritayaPinEkle(docRef.id, aktifTiklananLatLng.lat, aktifTiklananLatLng.lng, aciklama, secilenFotoDataUrl, denizBildirimiMi);
 
                 const durumEtiketi = document.getElementById("secilen-konum");
                 if (durumEtiketi) {
@@ -584,8 +615,6 @@ document.addEventListener("DOMContentLoaded", function () {
             try {
                 const { doc, deleteDoc } = await import("https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js");
                 await deleteDoc(doc(db, "bildirimler", id));
-                bildirimKatmani.removeLayer(kayit.pin);
-                bildirimKayitlari.delete(id);
                 map.closePopup();
 
                 const durumEtiketi = document.getElementById("secilen-konum");
@@ -679,20 +708,28 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    // Veritabanındaki eski bildirimleri yükle (Eski zaman aşımı yapısına döndürüldü)
-    async function bildirimleriYukle() {
+    // --- GERÇEK ZAMANLI (REAL-TIME) BİLDİRİM DİNLEYİCİSİ ---
+    function bildirimleriDinle() {
         try {
-            const querySnapshot = await getDocs(collection(db, "bildirimler"));
-            querySnapshot.forEach((docSnap) => {
-                const data = docSnap.data();
-                haritayaPinEkle(docSnap.id, data.lat, data.lng, data.aciklama, data.fotograf, data.denizBildirimiMi);
+            const q = query(collection(db, "bildirimler"), limit(50));
+            // onSnapshot ile veritabanındaki her değişimi anında yakala
+            onSnapshot(q, (querySnapshot) => {
+                bildirimKatmani.clearLayers();
+                bildirimKayitlari.clear();
+
+                querySnapshot.forEach((docSnap) => {
+                    const data = docSnap.data();
+                    if (data.lat && data.lng) {
+                        haritayaPinEkle(docSnap.id, data.lat, data.lng, data.aciklama, data.fotograf, data.denizBildirimiMi);
+                    }
+                });
             });
         } catch (hata) {
-            console.error("Bildirimler yüklenirken hata:", hata);
+            console.error("Bildirimler dinlenirken hata:", hata);
         }
     }
 
-    setTimeout(bildirimleriYukle, 1000);
+    bildirimleriDinle();
     mevcutKonumaGit();
 
     const mevcutKonumBtn = document.getElementById("mevcut-konum-btn");
