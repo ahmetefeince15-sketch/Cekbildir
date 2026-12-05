@@ -7,6 +7,7 @@
 // Scripts
 //
 
+// Firebase SDK importları (CDN üzerinden)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { initializeFirestore, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
@@ -21,18 +22,13 @@ const firebaseConfig = {
   measurementId: "G-X36H5ZD2Z4"
 };
 
+// Firebase'i başlat
 const app = initializeApp(firebaseConfig);
 
-// KESİN ÇÖZÜM: Veritabanı adı yerine tam yol (fully-qualified path) belirtildi
+// KESİN ÇÖZÜM: Long Polling aktif ve veritabanı tam yolu tek bir kez tanımlandı
 const db = initializeFirestore(app, {
     experimentalForceLongPolling: true
 }, "projects/cekbildir/databases/(default)");
-
-console.log("Firebase başarıyla bağlandı!");
-// AĞ VE VERİTABANI BAĞLANTI ÇÖZÜMÜ: Long Polling aktif ve veritabanı adı açıkça "(default)"
-const db = initializeFirestore(app, {
-    experimentalForceLongPolling: true
-}, "(default)");
 
 console.log("Firebase başarıyla bağlandı!");
 
