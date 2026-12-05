@@ -7,9 +7,9 @@
 // Scripts
 //
 
-// Firebase SDK importları (CDN üzerinden)
+// Firebase SDK importları (CDN üzerinden - Long Polling desteğiyle güncellendi)
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { getFirestore, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { initializeFirestore, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 // Kendi Firebase konsolundan aldığın bilgiler:
 const firebaseConfig = {
@@ -24,8 +24,10 @@ const firebaseConfig = {
 // Firebase'i başlat
 const app = initializeApp(firebaseConfig);
 
-// ÇÖZÜM: Firebase konsolundaki veritabanı ID'si "default" olduğu için standart başlatma kullanılır
-const db = getFirestore(app);
+// AĞ BAĞLANTI HATASI ÇÖZÜMÜ: WebChannel engellerini aşmak için Long Polling aktif edildi
+const db = initializeFirestore(app, {
+    experimentalForceLongPolling: true
+});
 
 console.log("Firebase başarıyla bağlandı!");
 
