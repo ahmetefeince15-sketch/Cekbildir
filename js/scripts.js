@@ -11,14 +11,16 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { initializeFirestore, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-// Kendi Firebase konsolundan aldığın bilgiler:
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
-     apiKey: "AIzaSyCNdL7SZ7WSVWyvku_VRaKvuxKRsJGXHSk",
-     authDomain: "cekbildir.firebaseapp.com",
-     projectId: "cekbildir",
-     storageBucket: "cekbildir.firebasestorage.app",
-     messagingSenderId: "752799633825",
-     appId: "1:752799633825:web:18a43f249381589ad37be0",
+  apiKey: "AIzaSyCNdL7SZ7WSVWyvku_VRaKvuxKRsJGXHSk",
+  authDomain: "cekbildir.firebaseapp.com",
+  databaseURL: "https://cekbildir-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "cekbildir",
+  storageBucket: "cekbildir.firebasestorage.app",
+  messagingSenderId: "752799633825",
+  appId: "1:752799633825:web:18a43f249381589ad37be0",
+  measurementId: "G-X36H5ZD2Z4"
 };
 
 // Firebase'i başlat
