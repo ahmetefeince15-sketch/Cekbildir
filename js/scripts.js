@@ -25,10 +25,10 @@ const firebaseConfig = {
 // Firebase'i başlat
 const app = initializeApp(firebaseConfig);
 
-// KESİN ÇÖZÜM: Long Polling aktif ve veritabanı tam yolu tek bir kez tanımlandı
+// KESİN ÇÖZÜM: Web SDK'nın kabul ettiği doğru veritabanı parametresi "(default)" ve Long Polling aktif
 const db = initializeFirestore(app, {
     experimentalForceLongPolling: true
-}, "projects/cekbildir/databases/(default)");
+}, "(default)");
 
 console.log("Firebase başarıyla bağlandı!");
 
