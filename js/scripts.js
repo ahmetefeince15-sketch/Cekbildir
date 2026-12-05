@@ -24,8 +24,8 @@ const firebaseConfig = {
 // Firebase'i başlat
 const app = initializeApp(firebaseConfig);
 
-// ÇÖZÜM: Konsolundaki veritabanı adı "varsayılan" olduğu için buraya özel olarak belirtildi
-const db = getFirestore(app, "varsayılan");
+// ÇÖZÜM: Firebase konsolundaki veritabanı ID'si "default" olduğu için standart başlatma kullanılır
+const db = getFirestore(app);
 
 console.log("Firebase başarıyla bağlandı!");
 
