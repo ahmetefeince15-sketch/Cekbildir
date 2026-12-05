@@ -11,7 +11,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { initializeFirestore, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-// Kendi Firebase konsolundan aldığın güncel yapılandırma:
+// For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
   apiKey: "AIzaSyCNdL7SZ7WSVWyvku_VRaKvuxKRsJGXHSk",
   authDomain: "cekbildir.firebaseapp.com",
