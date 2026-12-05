@@ -134,9 +134,13 @@
 
         async function dbIstek(url, method = "GET", body = null) {
             const token = auth.currentUser ? await auth.currentUser.getIdToken() : "";
+            const controller = new AbortController();
+            const zamanAsimi = setTimeout(() => controller.abort(), 5000);
+
             const options = {
                 method,
                 cache: "no-store",
+                signal: controller.signal,
                 headers: {
                     "Content-Type": "application/json",
                     ...(token ? { "Authorization": `Bearer ${token}` } : {})
@@ -144,22 +148,30 @@
             };
             if (body) options.body = JSON.stringify(body);
 
-            const res = await fetch(url, options);
-            if (res.status === 404) return null;
+            try {
+                const res = await fetch(url, options);
+                clearTimeout(zamanAsimi);
+                if (res.status === 404) return null;
 
-            const data = await res.json();
-            if (!res.ok) {
-                throw new Error(data.error?.message || `HTTP ${res.status}`);
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.error?.message || `HTTP ${res.status}`);
+                }
+                return data;
+            } catch (err) {
+                clearTimeout(zamanAsimi);
+                if (err.name === "AbortError") {
+                    throw new Error("Sunucu yanıt vermedi (Ağ/Wi-Fi engeli olabilir).");
+                }
+                throw err;
             }
-            return data;
         }
 
-        async function ekraniPaneleGecir(mail) {
+        function ekraniPaneleGecir(mail) {
             mevcutAdminMail = mail;
             document.getElementById("aktif-admin-mail").textContent = mevcutAdminMail;
             loginEkrani.classList.add("d-none");
             panelEkrani.classList.remove("d-none");
-            await adminleriListele();
         }
 
         async function panelKontrolVeAc(user) {
@@ -172,10 +184,11 @@
             const girisMail = user.email.trim().toLowerCase();
             const docUrl = `${FIRESTORE_URL}/${encodeURIComponent(girisMail)}`;
 
-            try {
-                const mevcutKayit = await dbIstek(docUrl);
-
-                if (girisMail === ANA_ADMIN_MAIL) {
+            // Kurucu admin için veritabanını beklemeden paneli anında aç
+            if (girisMail === ANA_ADMIN_MAIL) {
+                ekraniPaneleGecir(girisMail);
+                try {
+                    const mevcutKayit = await dbIstek(docUrl);
                     if (!mevcutKayit) {
                         await dbIstek(docUrl, "PATCH", {
                             fields: {
@@ -184,12 +197,19 @@
                             }
                         });
                     }
-                    await ekraniPaneleGecir(girisMail);
-                    return;
+                    await adminleriListele();
+                } catch (err) {
+                    panelMesajGoster("Veritabanı uyarısı: " + err.message, false);
                 }
+                return;
+            }
 
+            // Diğer adminler için yetki kontrolü
+            try {
+                const mevcutKayit = await dbIstek(docUrl);
                 if (mevcutKayit) {
-                    await ekraniPaneleGecir(girisMail);
+                    ekraniPaneleGecir(girisMail);
+                    await adminleriListele();
                 } else {
                     await signOut(auth);
                     panelEkrani.classList.add("d-none");
@@ -303,4 +323,48 @@
                     const mail = decodeURIComponent(docItem.name.split("/").pop());
                     const li = document.createElement("li");
                     li.className = "list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-3";
-                    li.inner
+                    li.innerHTML = `
+                        <div>
+                            <span class="fw-semibold">${mail}</span>
+                            ${mail === ANA_ADMIN_MAIL ? '<span class="badge bg-warning text-dark ms-2">Kurucu Admin</span>' : ''}
+                            ${mail === mevcutAdminMail && mail !== ANA_ADMIN_MAIL ? '<span class="badge bg-primary ms-2">Sen</span>' : ''}
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-sm btn-outline-secondary sifre-sifirla-btn" data-mail="${mail}">Şifre Sıfırla</button>
+                            ${mail !== ANA_ADMIN_MAIL && mail !== mevcutAdminMail ? `<button class="btn btn-sm btn-outline-danger yetki-sil-btn" data-mail="${mail}">Yetkiyi Kaldır</button>` : ''}
+                        </div>
+                    `;
+                    listeEl.appendChild(li);
+                });
+
+                document.querySelectorAll(".sifre-sifirla-btn").forEach(btn => {
+                    btn.addEventListener("click", async () => {
+                        const hedefMail = btn.dataset.mail;
+                        await sendPasswordResetEmail(auth, hedefMail);
+                        panelMesajGoster(`${hedefMail} adresine şifre sıfırlama maili gönderildi.`, true);
+                    });
+                });
+
+                document.querySelectorAll(".yetki-sil-btn").forEach(btn => {
+                    btn.addEventListener("click", async () => {
+                        const hedefMail = btn.dataset.mail;
+                        if (confirm(`${hedefMail} kullanıcısının admin yetkisini kaldırmak istiyor musun?`)) {
+                            await dbIstek(`${FIRESTORE_URL}/${encodeURIComponent(hedefMail)}`, "DELETE");
+                            panelMesajGoster(`${hedefMail} admin listesinden çıkarıldı.`, true);
+                            await adminleriListele();
+                        }
+                    });
+                });
+            } catch (err) {
+                listeEl.innerHTML = `<li class="list-group-item text-danger small">Liste yüklenemedi: ${err.message}</li>`;
+            }
+        }
+
+        document.getElementById("liste-yenile-btn").addEventListener("click", adminleriListele);
+
+        document.getElementById("cikis-btn").addEventListener("click", async () => {
+            await signOut(auth);
+        });
+    </script>
+</body>
+</html>
