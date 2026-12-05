@@ -9,7 +9,7 @@
 </head>
 <body class="bg-light">
 
-    <!-- 1. BÖLÜM: DOĞRUDAN ADMİN GİRİŞ EKRANI -->
+    <!-- 1. BÖLÜM: ADMİN GİRİŞ EKRANI -->
     <div id="login-ekrani" class="container d-flex align-items-center justify-content-center vh-100">
         <div class="card shadow border-0 p-4" style="width: 100%; max-width: 410px; border-radius: 16px;">
             <div class="text-center mb-3">
@@ -22,7 +22,7 @@
 
             <div class="mb-3">
                 <label for="admin-email" class="form-label small fw-semibold">Admin E-posta</label>
-                <input type="email" id="admin-email" class="form-control" placeholder="fgcnmz@gmail.com" autocomplete="email">
+                <input type="email" id="admin-email" class="form-control" placeholder="E-posta adresiniz" autocomplete="email">
             </div>
 
             <div class="mb-3">
@@ -111,7 +111,6 @@
         const ikincilApp = initializeApp(firebaseConfig, "IkincilApp");
         const ikincilAuth = getAuth(ikincilApp);
 
-        const ANA_ADMIN_MAIL = "fgcnmz@gmail.com";
         const FIRESTORE_URL = "https://firestore.googleapis.com/v1/projects/cekbildir/databases/(default)/documents/admins";
 
         const loginEkrani = document.getElementById("login-ekrani");
@@ -121,6 +120,7 @@
         const mesajKutusu = document.getElementById("panel-mesaj");
 
         let mevcutAdminMail = "";
+        let kontrolEdiliyor = false;
 
         function loginHataGoster(mesaj) {
             loginHata.textContent = mesaj;
@@ -135,7 +135,7 @@
         async function dbIstek(url, method = "GET", body = null) {
             const token = auth.currentUser ? await auth.currentUser.getIdToken() : "";
             const controller = new AbortController();
-            const zamanAsimi = setTimeout(() => controller.abort(), 5000);
+            const zamanAsimi = setTimeout(() => controller.abort(), 6000);
 
             const options = {
                 method,
@@ -161,7 +161,7 @@
             } catch (err) {
                 clearTimeout(zamanAsimi);
                 if (err.name === "AbortError") {
-                    throw new Error("Sunucu yanıt vermedi (Ağ/Wi-Fi engeli olabilir).");
+                    throw new Error("Sunucu yanıt vermedi (İnternet/ağ bağlantısını kontrol edin).");
                 }
                 throw err;
             }
@@ -181,43 +181,33 @@
                 return;
             }
 
+            if (kontrolEdiliyor) return;
+            kontrolEdiliyor = true;
+
             const girisMail = user.email.trim().toLowerCase();
-            const docUrl = `${FIRESTORE_URL}/${encodeURIComponent(girisMail)}`;
 
-            // Kurucu admin için veritabanını beklemeden paneli anında aç
-            if (girisMail === ANA_ADMIN_MAIL) {
-                ekraniPaneleGecir(girisMail);
-                try {
-                    const mevcutKayit = await dbIstek(docUrl);
-                    if (!mevcutKayit) {
-                        await dbIstek(docUrl, "PATCH", {
-                            fields: {
-                                role: { stringValue: "superadmin" },
-                                tarih: { stringValue: new Date().toISOString() }
-                            }
-                        });
-                    }
-                    await adminleriListele();
-                } catch (err) {
-                    panelMesajGoster("Veritabanı uyarısı: " + err.message, false);
-                }
-                return;
-            }
-
-            // Diğer adminler için yetki kontrolü
             try {
-                const mevcutKayit = await dbIstek(docUrl);
-                if (mevcutKayit) {
+                const data = await dbIstek(FIRESTORE_URL);
+                const belgeler = data?.documents || [];
+
+                const yetkiliMi = belgeler.some((docItem) => {
+                    const kayitliMail = decodeURIComponent(docItem.name.split("/").pop()).trim().toLowerCase();
+                    return kayitliMail === girisMail;
+                });
+
+                if (yetkiliMi) {
                     ekraniPaneleGecir(girisMail);
-                    await adminleriListele();
+                    listeyiEkranaBas(belgeler);
                 } else {
                     await signOut(auth);
                     panelEkrani.classList.add("d-none");
                     loginEkrani.classList.remove("d-none");
-                    loginHataGoster("Bu e-posta adresinin admin paneline giriş yetkisi yok!");
+                    loginHataGoster(`"${girisMail}" adresinin admin yetkisi bulunamadı. Lütfen admin listesinden ekleyin.`);
                 }
             } catch (err) {
-                loginHataGoster("Veritabanı hatası: " + err.message);
+                loginHataGoster("Veritabanı bağlantı hatası: " + err.message);
+            } finally {
+                kontrolEdiliyor = false;
             }
         }
 
@@ -278,11 +268,14 @@
             ekleBtn.textContent = "Ekleniyor...";
 
             try {
+                let hesapZatenVardi = false;
                 try {
                     await createUserWithEmailAndPassword(ikincilAuth, email, sifre);
                     await signOut(ikincilAuth);
                 } catch (authErr) {
-                    if (authErr.code !== "auth/email-already-in-use") {
+                    if (authErr.code === "auth/email-already-in-use") {
+                        hesapZatenVardi = true;
+                    } else {
                         throw authErr;
                     }
                 }
@@ -297,7 +290,13 @@
 
                 document.getElementById("yeni-admin-email").value = "";
                 document.getElementById("yeni-admin-sifre").value = "";
-                panelMesajGoster(`${email} başarıyla admin olarak kaydedildi!`, true);
+
+                if (hesapZatenVardi) {
+                    panelMesajGoster(`${email} için admin yetkisi tanımlandı! (Hesap daha önce oluşturulduğu için mevcut şifresi geçerlidir.)`, true);
+                } else {
+                    panelMesajGoster(`${email} yeni şifresiyle birlikte admin olarak eklendi!`, true);
+                }
+
                 await adminleriListele();
             } catch (error) {
                 panelMesajGoster("Hata: " + error.message, false);
@@ -307,54 +306,59 @@
             }
         });
 
+        function listeyiEkranaBas(belgeler) {
+            const listeEl = document.getElementById("admin-listesi");
+            listeEl.innerHTML = "";
+
+            if (belgeler.length === 0) {
+                listeEl.innerHTML = '<li class="list-group-item text-muted small">Kayıtlı admin bulunamadı.</li>';
+                return;
+            }
+
+            belgeler.forEach((docItem) => {
+                const hamAd = decodeURIComponent(docItem.name.split("/").pop());
+                const mail = hamAd.trim().toLowerCase();
+                const li = document.createElement("li");
+                li.className = "list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-3";
+                li.innerHTML = `
+                    <div>
+                        <span class="fw-semibold">${mail}</span>
+                        ${mail === mevcutAdminMail ? '<span class="badge bg-primary ms-2">Aktif Oturum</span>' : ''}
+                    </div>
+                    <div class="d-flex gap-2">
+                        <button class="btn btn-sm btn-outline-secondary sifre-sifirla-btn" data-mail="${mail}">Şifre Sıfırla</button>
+                        ${mail !== mevcutAdminMail ? `<button class="btn btn-sm btn-outline-danger yetki-sil-btn" data-raw="${hamAd}" data-mail="${mail}">Yetkiyi Kaldır</button>` : ''}
+                    </div>
+                `;
+                listeEl.appendChild(li);
+            });
+
+            document.querySelectorAll(".sifre-sifirla-btn").forEach(btn => {
+                btn.addEventListener("click", async () => {
+                    const hedefMail = btn.dataset.mail;
+                    await sendPasswordResetEmail(auth, hedefMail);
+                    panelMesajGoster(`${hedefMail} adresine şifre sıfırlama maili gönderildi.`, true);
+                });
+            });
+
+            document.querySelectorAll(".yetki-sil-btn").forEach(btn => {
+                btn.addEventListener("click", async () => {
+                    const hedefMail = btn.dataset.mail;
+                    const hamAd = btn.dataset.raw;
+                    if (confirm(`${hedefMail} kullanıcısının admin yetkisini kaldırmak istiyor musun?`)) {
+                        await dbIstek(`${FIRESTORE_URL}/${encodeURIComponent(hamAd)}`, "DELETE");
+                        panelMesajGoster(`${hedefMail} admin listesinden çıkarıldı.`, true);
+                        await adminleriListele();
+                    }
+                });
+            });
+        }
+
         async function adminleriListele() {
             const listeEl = document.getElementById("admin-listesi");
             try {
                 const data = await dbIstek(FIRESTORE_URL);
-                const belgeler = data?.documents || [];
-                listeEl.innerHTML = "";
-
-                if (belgeler.length === 0) {
-                    listeEl.innerHTML = '<li class="list-group-item text-muted small">Kayıtlı admin bulunamadı.</li>';
-                    return;
-                }
-
-                belgeler.forEach((docItem) => {
-                    const mail = decodeURIComponent(docItem.name.split("/").pop());
-                    const li = document.createElement("li");
-                    li.className = "list-group-item d-flex justify-content-between align-items-center flex-wrap gap-2 py-3";
-                    li.innerHTML = `
-                        <div>
-                            <span class="fw-semibold">${mail}</span>
-                            ${mail === ANA_ADMIN_MAIL ? '<span class="badge bg-warning text-dark ms-2">Kurucu Admin</span>' : ''}
-                            ${mail === mevcutAdminMail && mail !== ANA_ADMIN_MAIL ? '<span class="badge bg-primary ms-2">Sen</span>' : ''}
-                        </div>
-                        <div class="d-flex gap-2">
-                            <button class="btn btn-sm btn-outline-secondary sifre-sifirla-btn" data-mail="${mail}">Şifre Sıfırla</button>
-                            ${mail !== ANA_ADMIN_MAIL && mail !== mevcutAdminMail ? `<button class="btn btn-sm btn-outline-danger yetki-sil-btn" data-mail="${mail}">Yetkiyi Kaldır</button>` : ''}
-                        </div>
-                    `;
-                    listeEl.appendChild(li);
-                });
-
-                document.querySelectorAll(".sifre-sifirla-btn").forEach(btn => {
-                    btn.addEventListener("click", async () => {
-                        const hedefMail = btn.dataset.mail;
-                        await sendPasswordResetEmail(auth, hedefMail);
-                        panelMesajGoster(`${hedefMail} adresine şifre sıfırlama maili gönderildi.`, true);
-                    });
-                });
-
-                document.querySelectorAll(".yetki-sil-btn").forEach(btn => {
-                    btn.addEventListener("click", async () => {
-                        const hedefMail = btn.dataset.mail;
-                        if (confirm(`${hedefMail} kullanıcısının admin yetkisini kaldırmak istiyor musun?`)) {
-                            await dbIstek(`${FIRESTORE_URL}/${encodeURIComponent(hedefMail)}`, "DELETE");
-                            panelMesajGoster(`${hedefMail} admin listesinden çıkarıldı.`, true);
-                            await adminleriListele();
-                        }
-                    });
-                });
+                listeyiEkranaBas(data?.documents || []);
             } catch (err) {
                 listeEl.innerHTML = `<li class="list-group-item text-danger small">Liste yüklenemedi: ${err.message}</li>`;
             }
