@@ -11,7 +11,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
 import { initializeFirestore, collection, addDoc, getDocs } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
+// Kendi Firebase konsolundan aldığın güncel yapılandırma:
 const firebaseConfig = {
   apiKey: "AIzaSyCNdL7SZ7WSVWyvku_VRaKvuxKRsJGXHSk",
   authDomain: "cekbildir.firebaseapp.com",
@@ -26,7 +26,7 @@ const firebaseConfig = {
 // Firebase'i başlat
 const app = initializeApp(firebaseConfig);
 
-// KESİN ÇÖZÜM: Long Polling aktif edildi ve veritabanı adı açıkça "(default)" olarak belirtildi
+// AĞ VE VERİTABANI BAĞLANTI ÇÖZÜMÜ: Long Polling aktif ve veritabanı adı açıkça "(default)"
 const db = initializeFirestore(app, {
     experimentalForceLongPolling: true
 }, "(default)");
