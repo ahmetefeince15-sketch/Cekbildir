@@ -179,18 +179,18 @@ document.addEventListener("DOMContentLoaded", function () {
         if (kapatBtn) kapatBtn.addEventListener("click", () => kart.classList.add("d-none"));
     }
 
-    // --- 30 GÜNLÜK SÜREYE GÖRE RENK HESAPLAMA ---
-    function sorunRenginiBul(tarihStr) {
-        if (!tarihStr) return "#ffffff"; // Beyaz (Varsayılan)
+    // --- 30 GÜNLÜK SÜREYE GÖRE RENK VE ETİKET BELİRLEME ---
+    function sorunDurumunuBul(tarihStr) {
+        if (!tarihStr) return { renk: "#ffffff", ad: "Beyaz", sinir: "#333333" };
         const olusturmaZamani = new Date(tarihStr).getTime();
         const simdi = new Date().getTime();
         const gecenGun = (simdi - olusturmaZamani) / (1000 * 60 * 60 * 24);
 
-        if (gecenGun <= 6) return "#ffffff";   // 0-6 gün: Beyaz
-        if (gecenGun <= 12) return "#198754";  // 6-12 gün: Yeşil
-        if (gecenGun <= 18) return "#ffc107";  // 12-18 gün: Sarı
-        if (gecenGun <= 24) return "#fd7e14";  // 18-24 gün: Turuncu
-        return "#dc3545";                      // 24+ gün: Kırmızı
+        if (gecenGun <= 6) return { renk: "#ffffff", ad: "Beyaz", sinir: "#333333" };
+        if (gecenGun <= 12) return { renk: "#198754", ad: "Yeşil", sinir: "#ffffff" };
+        if (gecenGun <= 18) return { renk: "#ffc107", ad: "Sarı", sinir: "#ffffff" };
+        if (gecenGun <= 24) return { renk: "#fd7e14", ad: "Turuncu", sinir: "#ffffff" };
+        return { renk: "#dc3545", ad: "Kırmızı", sinir: "#ffffff" };
     }
 
     function metniNormalizeEt(metin = "") {
@@ -249,13 +249,14 @@ document.addEventListener("DOMContentLoaded", function () {
         const pinLatLng = L.latLng(lat, lng);
         const etiketBasligi = denizMi ? "Su / Kıyı Bildirimi" : "Sorun Bildirimi";
         
-        // 30 günlük süreye göre renk tespiti
-        const renk = sorunRenginiBul(tarih);
-        // Beyaz renk seçilirse haritada görünmesi için siyah sınır ekleyelim
-        const sinirRengi = (renk === "#ffffff") ? "#333333" : "#ffffff";
+        // Renk ve Durum Bilgisini Al
+        const durum = sorunDurumunuBul(tarih);
 
         const fotoHtml = fotoUrl
-            ? `<div class="mb-2" style="border: 3px solid ${renk}; border-radius: 6px; padding: 2px;"><img src="${fotoUrl}" alt="Foto" style="width: 100%; max-height: 130px; object-fit: cover; border-radius: 4px;"></div>`
+            ? `<div class="mb-2 position-relative" style="border: 3px solid ${durum.renk}; border-radius: 6px; padding: 2px;">
+                   <span class="position-absolute top-0 start-0 badge m-1" style="background-color: ${durum.renk}; color: ${durum.renk === '#ffffff' ? '#000' : '#fff'}; border: 1px solid #333; font-size: 10px;">Renk: ${durum.ad}</span>
+                   <img src="${fotoUrl}" alt="Foto" style="width: 100%; max-height: 130px; object-fit: cover; border-radius: 4px;">
+               </div>`
             : "";
 
         const guvenliYazi = (aciklama || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -263,15 +264,18 @@ document.addEventListener("DOMContentLoaded", function () {
 
         const yeniPin = L.circleMarker(pinLatLng, {
             radius: 10,
-            color: sinirRengi,
+            color: durum.sinir,
             weight: 2,
-            fillColor: renk,
+            fillColor: durum.renk,
             fillOpacity: 0.95
         }).addTo(bildirimKatmani);
 
         yeniPin.bindPopup(`
             <div style="min-width: 190px;">
-                <strong style="color: ${renk === '#ffffff' ? '#000' : renk};">${etiketBasligi}</strong>
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <strong style="color: ${durum.renk === '#ffffff' ? '#333' : durum.renk};">${etiketBasligi}</strong>
+                    <span class="badge" style="background-color: ${durum.renk}; color: ${durum.renk === '#ffffff' ? '#000' : '#fff'}; border: 1px solid #ccc; font-size: 10px;">Renk: ${durum.ad}</span>
+                </div>
                 <div class="text-muted" style="font-size: 11px; margin-bottom: 6px;">
                     ${lat.toFixed(5)}, ${lng.toFixed(5)}
                 </div>
