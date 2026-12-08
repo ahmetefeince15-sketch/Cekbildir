@@ -1,5 +1,6 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-import { initializeFirestore, collection, addDoc, onSnapshot, query, limit, doc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+import { initializeFirestore, collection, addDoc, onSnapshot, query, limit, doc, deleteDoc, updateDoc, arrayUnion, arrayRemove } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyCNdL7SZ7WSVWyvku_VRaKvuxKRsJGXHSk",
@@ -13,9 +14,39 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
 const db = initializeFirestore(app, {
     experimentalForceLongPolling: true
 }, "default");
+
+let aktifAuthKullanici = null;
+onAuthStateChanged(auth, (user) => {
+    aktifAuthKullanici = user;
+});
+
+// Aynı kişinin art arda basmasını önlemek için benzersiz kullanıcı kimliği
+function kullaniciBilgisiGetir() {
+    if (aktifAuthKullanici && aktifAuthKullanici.uid) {
+        const ad = aktifAuthKullanici.email
+            ? aktifAuthKullanici.email.split("@")[0]
+            : "Üye";
+        return { uid: aktifAuthKullanici.uid, ad };
+    }
+    let yerelId = localStorage.getItem("cekbildir_ziyaretci_id");
+    if (!yerelId) {
+        yerelId = "misafir_" + Math.random().toString(36).substring(2, 11);
+        localStorage.setItem("cekbildir_ziyaretci_id", yerelId);
+    }
+    return { uid: yerelId, ad: "Kullanıcı" };
+}
+
+function htmlGuvenli(metin = "") {
+    return String(metin)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+}
 
 function uygulamayiBaslat() {
     // 1. Navbar küçültme ve mobil menü
@@ -205,7 +236,7 @@ function uygulamayiBaslat() {
     const yasakliKokler = ["amk", "aq", "mk", "oç", "piç", "sik", "siktir", "göt", "orospu"];
     function metniFiltrele(metin) {
         const ham = (metin || "").trim();
-        if (!ham) return { gecerli: false, sebep: "Açıklama boş olamaz." };
+        if (!ham) return { gecerli: false, sebep: "Metin boş olamaz." };
         const norm = metniNormalizeEt(ham);
         const kufurVar = yasakliKokler.some(k => norm.includes(k));
         if (kufurVar) return { gecerli: false, sebep: "Argo ifade içeremez." };
@@ -233,6 +264,160 @@ function uygulamayiBaslat() {
         reader.readAsDataURL(dosya);
     }
 
+    // --- YORUM PENCERESİ (MODAL) OLUŞTURMA VE YÖNETİMİ ---
+    let aktifYorumBildirimId = null;
+    const bildirimKayitlari = new Map();
+
+    function yorumPenceresiniOlustur() {
+        if (document.getElementById("yorum-overlay")) return;
+
+        const overlay = document.createElement("div");
+        overlay.id = "yorum-overlay";
+        overlay.className = "d-none";
+        overlay.style.cssText = "position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 2200; display: flex; align-items: center; justify-content: center; padding: 16px;";
+
+        overlay.innerHTML = `
+            <div class="card shadow-lg border-0 w-100" style="max-width: 460px; border-radius: 16px; overflow: hidden;">
+                <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center py-3 px-3">
+                    <h6 class="mb-0 fw-bold">
+                        <i class="fas fa-comments text-warning me-2"></i>Şikayet ve Yorumlar
+                    </h6>
+                    <button type="button" id="yorum-pencere-kapat" class="btn-close btn-close-white" aria-label="Kapat"></button>
+                </div>
+
+                <!-- Üst Kısım: Şikayetin Ne Olduğu -->
+                <div id="yorum-sikayet-ozet" class="p-3 bg-light border-bottom"></div>
+
+                <!-- Orta Kısım: Yorumlar veya "Yorum yok" -->
+                <div id="yorum-listesi-alani" class="p-3" style="min-height: 170px; max-height: 260px; overflow-y: auto; background: #fff;"></div>
+
+                <!-- Alt Kısım: Yorum Yaz Satırı -->
+                <div class="card-footer bg-white p-2 border-top">
+                    <div class="input-group">
+                        <input type="text" id="yeni-yorum-input" class="form-control border-0 bg-light" placeholder="Yorum yaz...">
+                        <button type="button" id="yorum-gonder-btn" class="btn btn-primary px-3 fw-semibold">
+                            <i class="fas fa-paper-plane"></i> Gönder
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+
+        document.body.appendChild(overlay);
+
+        // Arka plana veya çarpıya basınca kapat
+        overlay.addEventListener("click", (e) => {
+            if (e.target === overlay) yorumPenceresiniKapat();
+        });
+        document.getElementById("yorum-pencere-kapat").addEventListener("click", yorumPenceresiniKapat);
+
+        // Yorum gönderme
+        const yorumGonderBtn = document.getElementById("yorum-gonder-btn");
+        const yeniYorumInput = document.getElementById("yeni-yorum-input");
+
+        async function yorumGonder() {
+            if (!aktifYorumBildirimId) return;
+            const metin = yeniYorumInput.value.trim();
+            const kontrol = metniFiltrele(metin);
+            if (!kontrol.gecerli) {
+                alert(kontrol.sebep);
+                return;
+            }
+
+            const kullanici = kullaniciBilgisiGetir();
+            yorumGonderBtn.disabled = true;
+
+            try {
+                await updateDoc(doc(db, "bildirimler", aktifYorumBildirimId), {
+                    yorumlar: arrayUnion({
+                        yazar: kullanici.ad,
+                        uid: kullanici.uid,
+                        metin: metin,
+                        tarih: new Date().toISOString()
+                    })
+                });
+                yeniYorumInput.value = "";
+            } catch (err) {
+                console.error("Yorum gönderme hatası:", err);
+                alert("Yorum eklenemedi: " + err.message);
+            } finally {
+                yorumGonderBtn.disabled = false;
+            }
+        }
+
+        yorumGonderBtn.addEventListener("click", yorumGonder);
+        yeniYorumInput.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") {
+                e.preventDefault();
+                yorumGonder();
+            }
+        });
+    }
+
+    function yorumPenceresiniKapat() {
+        aktifYorumBildirimId = null;
+        document.getElementById("yorum-overlay")?.classList.add("d-none");
+    }
+
+    function yorumPenceresiniDoldur(id) {
+        const kayit = bildirimKayitlari.get(id);
+        if (!kayit) return;
+
+        const ozetAlani = document.getElementById("yorum-sikayet-ozet");
+        const listeAlani = document.getElementById("yorum-listesi-alani");
+        if (!ozetAlani || !listeAlani) return;
+
+        const baslik = kayit.denizBildirimiMi ? "Su / Kıyı Bildirimi" : "Sorun Bildirimi";
+        const fotoHtml = kayit.fotograf
+            ? `<img src="${kayit.fotograf}" alt="Şikayet Fotoğrafı" class="img-fluid rounded mb-2" style="max-height: 120px; width: 100%; object-fit: cover;">`
+            : "";
+        const aciklamaMetni = kayit.aciklama
+            ? htmlGuvenli(kayit.aciklama)
+            : '<span class="text-muted fst-italic">Açıklama yazılmamış (Sadece fotoğraf)</span>';
+
+        ozetAlani.innerHTML = `
+            <div class="d-flex justify-content-between align-items-center mb-1">
+                <span class="badge bg-dark">${baslik}</span>
+                <small class="text-muted">${Number(kayit.lat).toFixed(4)}, ${Number(kayit.lng).toFixed(4)}</small>
+            </div>
+            ${fotoHtml}
+            <div class="small fw-semibold text-dark">${aciklamaMetni}</div>
+        `;
+
+        const yorumlar = Array.isArray(kayit.yorumlar) ? kayit.yorumlar : [];
+        if (yorumlar.length === 0) {
+            listeAlani.className = "p-3 d-flex align-items-center justify-content-center";
+            listeAlani.innerHTML = `<div class="text-muted text-center fw-semibold">Yorum yok</div>`;
+        } else {
+            listeAlani.className = "p-3";
+            listeAlani.innerHTML = yorumlar.map((y) => {
+                const tarihStr = y.tarih ? new Date(y.tarih).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "";
+                return `
+                    <div class="p-2 mb-2 rounded-3 bg-light border">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-bold small text-primary">${htmlGuvenli(y.yazar || "Kullanıcı")}</span>
+                            <span class="text-muted" style="font-size: 11px;">${tarihStr}</span>
+                        </div>
+                        <div class="small text-dark">${htmlGuvenli(y.metin || "")}</div>
+                    </div>
+                `;
+            }).join("");
+            listeAlani.scrollTop = listeAlani.scrollHeight;
+        }
+    }
+
+    function yorumPenceresiniAc(id) {
+        yorumPenceresiniOlustur();
+        aktifYorumBildirimId = id;
+        yorumPenceresiniDoldur(id);
+        const overlay = document.getElementById("yorum-overlay");
+        if (overlay) {
+            overlay.classList.remove("d-none");
+            document.getElementById("yeni-yorum-input")?.focus();
+        }
+    }
+
+    // --- SORUN BİLDİRME PANELİ ---
     const sorunPanel = document.getElementById("sorun-bildir-panel");
     const sorunKapatBtn = document.getElementById("sorun-kapat-btn");
     const bildirimKoordinatMetni = document.getElementById("bildirim-koordinat-metni");
@@ -249,9 +434,24 @@ function uygulamayiBaslat() {
     let secilenFotoDataUrl = null;
     let denizAlanindaMi = false;
     const bildirimKatmani = L.layerGroup().addTo(map);
-    const bildirimKayitlari = new Map();
+    let acikPopupId = null;
+    let katmanYenileniyor = false;
 
-    function haritayaPinEkle(id, lat, lng, aciklama, fotoUrl, denizMi, tarih) {
+    function haritayaPinEkle(id, data) {
+        const lat = data.lat;
+        const lng = data.lng;
+        const aciklama = data.aciklama || "";
+        const fotoUrl = data.fotograf || "";
+        const denizMi = Boolean(data.denizBildirimiMi);
+        const tarih = data.tarih || "";
+        const begenenler = Array.isArray(data.begenenler) ? data.begenenler : [];
+        const begenmeyenler = Array.isArray(data.begenmeyenler) ? data.begenmeyenler : [];
+        const yorumlar = Array.isArray(data.yorumlar) ? data.yorumlar : [];
+
+        const kullanici = kullaniciBilgisiGetir();
+        const begendiMi = begenenler.includes(kullanici.uid);
+        const begenmediMi = begenmeyenler.includes(kullanici.uid);
+
         const pinLatLng = L.latLng(lat, lng);
         const etiketBasligi = denizMi ? "Su / Kıyı Bildirimi" : "Sorun Bildirimi";
         const durum = sorunDurumunuBul(tarih);
@@ -263,7 +463,7 @@ function uygulamayiBaslat() {
                </div>`
             : "";
 
-        const guvenliYazi = (aciklama || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        const guvenliYazi = htmlGuvenli(aciklama);
         const yaziHtml = aciklama ? `<p class="mb-2 small">${guvenliYazi}</p>` : "";
 
         const yeniPin = L.circleMarker(pinLatLng, {
@@ -275,7 +475,7 @@ function uygulamayiBaslat() {
         }).addTo(bildirimKatmani);
 
         yeniPin.bindPopup(`
-            <div style="min-width: 190px;">
+            <div style="min-width: 225px;" data-popup-id="${id}">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <strong style="color: ${durum.renk === '#ffffff' ? '#333' : durum.renk};">${etiketBasligi}</strong>
                     <span class="badge" style="background-color: ${durum.renk}; color: ${durum.renk === '#ffffff' ? '#000' : '#fff'}; border: 1px solid #ccc; font-size: 10px;">Renk: ${durum.ad}</span>
@@ -285,13 +485,34 @@ function uygulamayiBaslat() {
                 </div>
                 ${fotoHtml}
                 ${yaziHtml}
-                <button type="button" class="btn btn-sm btn-outline-danger w-100 py-1 sorun-sil-btn" data-bildirim-id="${id}">
-                    <i class="fas fa-trash-alt me-1"></i>Sorunu Sil
-                </button>
+                <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-2 gap-2">
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn ${begendiMi ? "btn-primary" : "btn-outline-primary"} popup-like-btn" data-id="${id}" title="Beğen">
+                            <i class="fas fa-thumbs-up"></i> <span>${begenenler.length}</span>
+                        </button>
+                        <button type="button" class="btn ${begenmediMi ? "btn-secondary" : "btn-outline-secondary"} popup-dislike-btn" data-id="${id}" title="Beğenme">
+                            <i class="fas fa-thumbs-down"></i> <span>${begenmeyenler.length}</span>
+                        </button>
+                        <button type="button" class="btn btn-outline-dark popup-comment-btn" data-id="${id}" title="Yorumlar">
+                            <i class="fas fa-comment"></i> <span>${yorumlar.length}</span>
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-danger sorun-sil-btn" data-bildirim-id="${id}" title="Sorunu Sil">
+                        <i class="fas fa-trash-alt"></i> Sil
+                    </button>
+                </div>
             </div>
         `);
 
-        bildirimKayitlari.set(id, { pin: yeniPin, latlng: pinLatLng });
+        bildirimKayitlari.set(id, {
+            id,
+            ...data,
+            begenenler,
+            begenmeyenler,
+            yorumlar,
+            pin: yeniPin,
+            latlng: pinLatLng
+        });
     }
 
     async function denizVeyaSuAlaniMi(latlng) {
@@ -387,6 +608,9 @@ function uygulamayiBaslat() {
                     aciklama: aciklama,
                     fotograf: secilenFotoDataUrl || "",
                     denizBildirimiMi: denizBildirimiMi,
+                    begenenler: [],
+                    begenmeyenler: [],
+                    yorumlar: [],
                     tarih: new Date().toISOString()
                 });
                 paneliKapat();
@@ -401,23 +625,106 @@ function uygulamayiBaslat() {
         });
     }
 
+    // Popup içi buton olayları (Like, Dislike, Yorum, Sil)
     map.on("popupopen", function (e) {
         const popupEl = e.popup.getElement();
         if (!popupEl) return;
+
+        const kapsayici = popupEl.querySelector("[data-popup-id]");
+        if (kapsayici) {
+            acikPopupId = kapsayici.getAttribute("data-popup-id");
+        }
+
+        // Beğen (Like) Butonu - Aynı kişi tekrar basarsa artmaz (oyunu geri alır)
+        const likeBtn = popupEl.querySelector(".popup-like-btn");
+        if (likeBtn) {
+            likeBtn.addEventListener("click", async function () {
+                const id = likeBtn.getAttribute("data-id");
+                const kayit = bildirimKayitlari.get(id);
+                if (!id || !kayit) return;
+
+                const kullanici = kullaniciBilgisiGetir();
+                const zatenBegendi = kayit.begenenler.includes(kullanici.uid);
+                likeBtn.disabled = true;
+
+                try {
+                    if (zatenBegendi) {
+                        await updateDoc(doc(db, "bildirimler", id), {
+                            begenenler: arrayRemove(kullanici.uid)
+                        });
+                    } else {
+                        await updateDoc(doc(db, "bildirimler", id), {
+                            begenenler: arrayUnion(kullanici.uid),
+                            begenmeyenler: arrayRemove(kullanici.uid)
+                        });
+                    }
+                } catch (err) {
+                    console.error("Beğeni hatası:", err);
+                }
+            });
+        }
+
+        // Beğenmeme (Dislike) Butonu - Aynı kişi tekrar basarsa artmaz
+        const dislikeBtn = popupEl.querySelector(".popup-dislike-btn");
+        if (dislikeBtn) {
+            dislikeBtn.addEventListener("click", async function () {
+                const id = dislikeBtn.getAttribute("data-id");
+                const kayit = bildirimKayitlari.get(id);
+                if (!id || !kayit) return;
+
+                const kullanici = kullaniciBilgisiGetir();
+                const zatenBegenmedi = kayit.begenmeyenler.includes(kullanici.uid);
+                dislikeBtn.disabled = true;
+
+                try {
+                    if (zatenBegenmedi) {
+                        await updateDoc(doc(db, "bildirimler", id), {
+                            begenmeyenler: arrayRemove(kullanici.uid)
+                        });
+                    } else {
+                        await updateDoc(doc(db, "bildirimler", id), {
+                            begenmeyenler: arrayUnion(kullanici.uid),
+                            begenenler: arrayRemove(kullanici.uid)
+                        });
+                    }
+                } catch (err) {
+                    console.error("Beğenmeme hatası:", err);
+                }
+            });
+        }
+
+        // Yorum Butonu
+        const commentBtn = popupEl.querySelector(".popup-comment-btn");
+        if (commentBtn) {
+            commentBtn.addEventListener("click", function () {
+                const id = commentBtn.getAttribute("data-id");
+                if (id) yorumPenceresiniAc(id);
+            });
+        }
+
+        // Sil Butonu
         const silBtn = popupEl.querySelector(".sorun-sil-btn");
-        if (!silBtn) return;
-        silBtn.addEventListener("click", async function () {
-            const id = silBtn.getAttribute("data-bildirim-id");
-            if (!id) return;
-            try {
-                await deleteDoc(doc(db, "bildirimler", id));
-                map.closePopup();
-                altDurumYaz("Bildirim silindi.");
-            } catch (err) {
-                console.error("Silme hatası:", err);
-                alert("Silme hatası: " + err.message);
-            }
-        });
+        if (silBtn) {
+            silBtn.addEventListener("click", async function () {
+                const id = silBtn.getAttribute("data-bildirim-id");
+                if (!id) return;
+                try {
+                    acikPopupId = null;
+                    await deleteDoc(doc(db, "bildirimler", id));
+                    map.closePopup();
+                    altDurumYaz("Bildirim silindi.");
+                } catch (err) {
+                    console.error("Silme hatası:", err);
+                    alert("Silme hatası: " + err.message);
+                }
+            });
+        }
+    });
+
+    map.on("popupclose", function () {
+        if (!katmanYenileniyor) {
+            acikPopupId = null;
+        }
     });
 
     map.on("click", function (e) {
@@ -441,12 +748,10 @@ function uygulamayiBaslat() {
             return;
         }
 
-        // "Elazığ/Palu" veya "Palu" girişinden ilçe anahtarını çıkar
         const parcalar = hamMetin.split("/").map(p => p.trim()).filter(Boolean);
         const hedefParca = parcalar.length > 1 ? parcalar[parcalar.length - 1] : parcalar[0];
         const anahtar = metniNormalizeEt(hedefParca).replace(/\s+ilcesi$/, "").trim();
 
-        // Önce tanımlı 11 Elazığ ilçesi içinde ara
         if (elazigIlceleri[anahtar]) {
             const bilgi = elazigIlceleri[anahtar];
             if (dogrulukDairesi) {
@@ -460,7 +765,6 @@ function uygulamayiBaslat() {
             return;
         }
 
-        // İlçe listesinde yoksa Elazığ sınırları içinde mahalle/köy/cadde ara
         altDurumYaz(`"${hamMetin}" Elazığ içinde aranıyor...`);
         try {
             const sorgu = metniNormalizeEt(hamMetin).includes("elazig") ? hamMetin.replace(/\//g, ", ") : `${hedefParca}, Elazığ`;
@@ -493,7 +797,7 @@ function uygulamayiBaslat() {
         }
     }
 
-    // 4. "Konumum" Butonu (Mevcut Cihaz Konumuna Git)
+    // 4. "Konumum" Butonu
     function konumuUygula(lat, lng, dogruluk, kaynakEtiketi) {
         const nokta = L.latLng(lat, lng);
 
@@ -543,7 +847,6 @@ function uygulamayiBaslat() {
                 );
             },
             function (hata) {
-                // Bilgisayarda GPS zaman aşımına düşerse Wi-Fi/ağ konumunu dene
                 if (yuksekDogruluk && (hata.code === hata.TIMEOUT || hata.code === hata.POSITION_UNAVAILABLE)) {
                     mevcutKonumaGit(false);
                     return;
@@ -586,23 +889,28 @@ function uygulamayiBaslat() {
         try {
             const q = query(collection(db, "bildirimler"), limit(50));
             onSnapshot(q, (querySnapshot) => {
+                katmanYenileniyor = true;
                 bildirimKatmani.clearLayers();
                 bildirimKayitlari.clear();
 
                 querySnapshot.forEach((docSnap) => {
                     const data = docSnap.data();
                     if (data.lat && data.lng) {
-                        haritayaPinEkle(
-                            docSnap.id,
-                            data.lat,
-                            data.lng,
-                            data.aciklama,
-                            data.fotograf,
-                            data.denizBildirimiMi,
-                            data.tarih
-                        );
+                        haritayaPinEkle(docSnap.id, data);
                     }
                 });
+
+                // Beğeni/beğenmeme sonrası açık olan popup varsa güncel sayıyla açık tut
+                if (acikPopupId && bildirimKayitlari.has(acikPopupId)) {
+                    bildirimKayitlari.get(acikPopupId).pin.openPopup();
+                }
+
+                // Yorum penceresi açıksa yeni yorumları anında yansıt
+                if (aktifYorumBildirimId && bildirimKayitlari.has(aktifYorumBildirimId)) {
+                    yorumPenceresiniDoldur(aktifYorumBildirimId);
+                }
+
+                katmanYenileniyor = false;
             });
         } catch (hata) {
             console.error("Dinleme hatası:", hata);
