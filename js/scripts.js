@@ -1,5 +1,6 @@
-window.addEventListener('DOMContentLoaded', () => {
-    var navbarShrink = function () {
+function arayuzuBaslat() {
+    // 1. Navbar küçültme ve mobil menü
+    const navbarShrink = function () {
         const navbarCollapsible = document.body.querySelector('#mainNav');
         if (!navbarCollapsible) return;
         if (window.scrollY === 0) {
@@ -12,36 +13,24 @@ window.addEventListener('DOMContentLoaded', () => {
     navbarShrink();
     document.addEventListener('scroll', navbarShrink);
 
-    const mainNav = document.body.querySelector('#mainNav');
-    if (mainNav) {
-        new bootstrap.ScrollSpy(document.body, {
-            target: '#mainNav',
-            rootMargin: '0px 0px -40%',
-        });
-    }
-
     const navbarToggler = document.body.querySelector('.navbar-toggler');
-    const responsiveNavItems = [].slice.call(
-        document.querySelectorAll('#navbarResponsive .nav-link')
-    );
-    responsiveNavItems.map(function (responsiveNavItem) {
-        responsiveNavItem.addEventListener('click', () => {
+    document.querySelectorAll('#navbarResponsive .nav-link').forEach((item) => {
+        item.addEventListener('click', () => {
             if (navbarToggler && window.getComputedStyle(navbarToggler).display !== 'none') {
                 navbarToggler.click();
             }
         });
     });
-});
 
-document.addEventListener("DOMContentLoaded", function () {
-    const mapElement = document.getElementById("map");
-    if (!mapElement) return; // Harita olmayan sayfalarda (örn. index.html) hata vermesini önler
+    // 2. Harita kontrolü (Sadece harita olan sayfada çalışır)
+    const mapDiv = document.getElementById("map");
+    if (!mapDiv) return;
 
-    const varsayilanKoordinat = [41.0082, 28.9784];
+    const elazigMerkez = [38.6748, 39.2225];
 
     const map = L.map("map", {
         zoomControl: false
-    }).setView(varsayilanKoordinat, 13);
+    }).setView(elazigMerkez, 13);
 
     L.control.zoom({
         position: "bottomright"
@@ -79,20 +68,17 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    let marker = L.marker(varsayilanKoordinat)
+    let marker = L.marker(elazigMerkez)
         .addTo(map)
-        .bindPopup("Varsayılan Konum");
+        .bindPopup("<b>Elazığ Merkez</b><br>Bildirim yapmak için haritada bir noktaya tıklayın.");
     let dogrulukDairesi = null;
 
-    function durumGuncelle(mesaj, uyariGoster = false) {
-        const durumEtiketi = document.getElementById("secilen-konum");
-        if (durumEtiketi) {
-            durumEtiketi.innerText = mesaj;
-        } else if (uyariGoster) {
-            alert(mesaj);
-        }
+    const durumEtiketi = document.getElementById("secilen-konum");
+    function durumYaz(metin) {
+        if (durumEtiketi) durumEtiketi.innerText = metin;
     }
 
+    // Haritaya tıklanınca işaretçiyi taşı ve Sorun Bildir panelini aç
     map.on("click", function (e) {
         const lat = e.latlng.lat.toFixed(5);
         const lng = e.latlng.lng.toFixed(5);
@@ -103,12 +89,54 @@ document.addEventListener("DOMContentLoaded", function () {
 
         marker
             .setLatLng(e.latlng)
-            .setPopupContent(`Seçilen Konum:<br>Enlem: ${lat}, Boylam: ${lng}`)
+            .setPopupContent(`<b>Seçilen Nokta</b><br>Enlem: ${lat}, Boylam: ${lng}`)
             .openPopup();
 
-        durumGuncelle(`Seçilen Koordinat: ${lat}, ${lng}`);
+        durumYaz(`Seçilen Konum: ${lat}, ${lng}`);
+
+        const koordinatMetni = document.getElementById("bildirim-koordinat-metni");
+        if (koordinatMetni) {
+            koordinatMetni.innerText = `${lat}, ${lng}`;
+        }
+
+        const panel = document.getElementById("sorun-bildir-panel");
+        if (panel) {
+            panel.classList.remove("d-none");
+        }
     });
 
+    // Sorun Bildir paneli kapatma ve fotoğraf önizleme
+    const kapatBtn = document.getElementById("sorun-kapat-btn");
+    if (kapatBtn) {
+        kapatBtn.addEventListener("click", () => {
+            document.getElementById("sorun-bildir-panel")?.classList.add("d-none");
+        });
+    }
+
+    const fotoInput = document.getElementById("sorun-fotograf-input");
+    const onizlemeKutusu = document.getElementById("fotograf-onizleme-kutusu");
+    const onizlemeImg = document.getElementById("fotograf-onizleme-img");
+    const fotoKaldirBtn = document.getElementById("fotograf-kaldir-btn");
+
+    if (fotoInput && onizlemeKutusu && onizlemeImg) {
+        fotoInput.addEventListener("change", function () {
+            const dosya = this.files && this.files[0];
+            if (dosya) {
+                onizlemeImg.src = URL.createObjectURL(dosya);
+                onizlemeKutusu.classList.remove("d-none");
+            }
+        });
+    }
+
+    if (fotoKaldirBtn && fotoInput && onizlemeKutusu && onizlemeImg) {
+        fotoKaldirBtn.addEventListener("click", function () {
+            fotoInput.value = "";
+            onizlemeImg.src = "";
+            onizlemeKutusu.classList.add("d-none");
+        });
+    }
+
+    // "Konumum" Butonu (GPS / Ağ Konumu)
     function konumIste(yuksekDogruluk) {
         navigator.geolocation.getCurrentPosition(
             function (pozisyon) {
@@ -133,24 +161,19 @@ document.addEventListener("DOMContentLoaded", function () {
                     fillOpacity: 0.15
                 }).addTo(map);
 
-                durumGuncelle(`Konumunuz: ${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+                durumYaz(`Mevcut Konumunuz: ${lat.toFixed(5)}, ${lng.toFixed(5)}`);
             },
             function (hata) {
-                // Bilgisayarda yüksek doğruluk zaman aşımına düşerse standart ağ konumunu dene
                 if (yuksekDogruluk && (hata.code === hata.TIMEOUT || hata.code === hata.POSITION_UNAVAILABLE)) {
                     konumIste(false);
                     return;
                 }
 
-                let hataMesaji = "Konum alınamadı.";
                 if (hata.code === hata.PERMISSION_DENIED) {
-                    hataMesaji = "Tarayıcı konum izni kapalı. Adres çubuğunun solundaki kilit/konum simgesinden izin verin.";
-                } else if (hata.code === hata.POSITION_UNAVAILABLE) {
-                    hataMesaji = "Konum bilgisine ulaşılamıyor (Cihaz konum servislerini kontrol edin).";
-                } else if (hata.code === hata.TIMEOUT) {
-                    hataMesaji = "Konum alma isteği zaman aşımına uğradı.";
+                    durumYaz("Konum izni kapalı. Haritadan manuel nokta seçebilirsiniz.");
+                } else {
+                    durumYaz("Konum alınamadı. Arama kutusunu veya haritayı kullanabilirsiniz.");
                 }
-                durumGuncelle(hataMesaji, true);
             },
             {
                 enableHighAccuracy: yuksekDogruluk,
@@ -162,29 +185,40 @@ document.addEventListener("DOMContentLoaded", function () {
 
     function mevcutKonumaGit() {
         if (!navigator.geolocation) {
-            durumGuncelle("Tarayıcınız konum özelliğini desteklemiyor.", true);
+            durumYaz("Tarayıcınız konum özelliğini desteklemiyor.");
             return;
         }
-
-        durumGuncelle("Mevcut konumunuz bulunuyor...");
+        durumYaz("Mevcut konumunuz bulunuyor...");
         konumIste(true);
     }
 
+    // "Git" Butonu (İl / İlçe Arama)
     async function konumaGit() {
         const inputEl = document.getElementById("il-ilce-input");
-        const arananYer = inputEl ? inputEl.value.trim() : "";
+        const hamArama = inputEl ? inputEl.value.trim() : "";
 
-        if (!arananYer) {
-            alert("Lütfen bir il veya ilçe adı girin.");
+        if (!hamArama) {
+            alert("Lütfen bir il veya ilçe adı girin (Örn: Elazığ/Palu).");
             return;
         }
 
-        durumGuncelle(`"${arananYer}" aranıyor...`);
+        // "Elazığ/Palu" gibi '/' içeren aramaları Nominatim'in anlayacağı "Elazığ, Palu" formatına çevir
+        const temizArama = hamArama.replace(/\//g, ", ");
+        durumYaz(`"${hamArama}" aranıyor...`);
 
         try {
-            const url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(arananYer)}&countrycodes=tr&limit=1`;
-            const response = await fetch(url);
-            const data = await response.json();
+            let url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(temizArama)}&countrycodes=tr&limit=1`;
+            let response = await fetch(url);
+            let data = await response.json();
+
+            // Eğer "İl/İlçe" birleşik bulunamazsa sadece '/' sonrasındaki ilçe adını dene
+            if ((!data || data.length === 0) && hamArama.includes("/")) {
+                const parcalar = hamArama.split("/");
+                const sadeceIlce = parcalar[parcalar.length - 1].trim();
+                url = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(sadeceIlce)}&countrycodes=tr&limit=1`;
+                response = await fetch(url);
+                data = await response.json();
+            }
 
             if (data && data.length > 0) {
                 const lat = parseFloat(data[0].lat);
@@ -199,44 +233,43 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 marker
                     .setLatLng([lat, lon])
-                    .setPopupContent(`<b>${arananYer}</b><br><small>${tamAd}</small>`)
+                    .setPopupContent(`<b>${hamArama}</b><br><small>${tamAd}</small>`)
                     .openPopup();
 
-                durumGuncelle(`Konum: ${arananYer} (${lat.toFixed(5)}, ${lon.toFixed(5)})`);
+                durumYaz(`Konum: ${hamArama} (${lat.toFixed(5)}, ${lon.toFixed(5)})`);
             } else {
-                durumGuncelle(`"${arananYer}" bulunamadı. Lütfen yazımı kontrol edin.`, true);
+                durumYaz(`"${hamArama}" bulunamadı. Örnek: Elazığ/Palu`);
             }
         } catch (error) {
             console.error("Konum arama hatası:", error);
-            durumGuncelle("Konum aranırken bir bağlantı hatası oluştu.", true);
+            durumYaz("Konum aranırken bağlantı hatası oluştu.");
         }
     }
 
-    // HTML'de onclick ile çağrılırsa da çalışması için global tanımla
-    window.mevcutKonumaGit = mevcutKonumaGit;
-    window.konumaGit = konumaGit;
-
-    // Sayfa açılışında konumu dene
-    mevcutKonumaGit();
-
-    // Olası farklı buton ID'lerini güvenli şekilde bağla
-    const konumBtn = document.getElementById("mevcut-konum-btn") || document.getElementById("konuma-git-btn");
-    if (konumBtn) {
-        konumBtn.addEventListener("click", mevcutKonumaGit);
-    }
-
+    // Buton ve klavye olaylarını bağla
     const araBtn = document.getElementById("konum-ara-btn");
-    if (araBtn) {
-        araBtn.addEventListener("click", konumaGit);
-    }
+    if (araBtn) araBtn.addEventListener("click", konumaGit);
+
+    const konumBtn = document.getElementById("mevcut-konum-btn");
+    if (konumBtn) konumBtn.addEventListener("click", mevcutKonumaGit);
 
     const ilIlceInput = document.getElementById("il-ilce-input");
     if (ilIlceInput) {
-        ilIlceInput.addEventListener("keypress", function (e) {
+        ilIlceInput.addEventListener("keydown", function (e) {
             if (e.key === "Enter") {
                 e.preventDefault();
                 konumaGit();
             }
         });
     }
-});
+
+    // Sayfa açıldığında mevcut konumu bulmayı dene
+    mevcutKonumaGit();
+}
+
+// type="module" gecikmesine takılmamak için sayfa durumuna göre doğrudan başlat
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", arayuzuBaslat);
+} else {
+    arayuzuBaslat();
+}
